@@ -103,6 +103,8 @@ namespace TDFH
         {
             public Transform t; public Vector3 from, to; public float time, dur, arc, dmg, aoe, pierce, knock;
             public Team team; public Unit target, source; public Color c; public float stun;
+            public System.Action<Vector3, Unit> onLand;
+            public bool quiet;
         }
         readonly List<P> live = new List<P>();
         readonly Stack<P> pool = new Stack<P>();
@@ -111,7 +113,8 @@ namespace TDFH
 
         public Projectiles(Transform root) { this.root = root; }
 
-        public void Fire(Vector3 from, Unit target, Vector3 to, float speed, float arc, float dmg, float aoe, Team team, Unit source, Color c, float size = 0.35f, float pierce = 0, float knock = 0, float stun = 0)
+        /// <param name="onLand">Called on arrival with the landing point and the target hit (null for ground shots).</param>
+        public void Fire(Vector3 from, Unit target, Vector3 to, float speed, float arc, float dmg, float aoe, Team team, Unit source, Color c, float size = 0.35f, float pierce = 0, float knock = 0, float stun = 0, System.Action<Vector3, Unit> onLand = null, bool quiet = false)
         {
             var p = pool.Count > 0 ? pool.Pop() : new P { t = Prim.Make(PrimitiveType.Sphere, root, Vector3.zero, Vector3.one, c, true, false).transform };
             p.t.gameObject.SetActive(true);
@@ -120,6 +123,7 @@ namespace TDFH
             p.from = from; p.to = to; p.target = target; p.time = 0;
             p.dur = Mathf.Max(0.08f, Vector3.Distance(from, to) / Mathf.Max(speed, 0.1f));
             p.arc = arc; p.dmg = dmg; p.aoe = aoe; p.team = team; p.source = source; p.c = c; p.pierce = pierce; p.knock = knock; p.stun = stun;
+            p.onLand = onLand; p.quiet = quiet;
             p.t.position = from;
             live.Add(p);
         }
@@ -145,10 +149,18 @@ namespace TDFH
 
         void Land(P p)
         {
+            var hitTarget = p.target != null && p.target.Alive && p.aoe <= 0 ? p.target : null;
+            LandDamage(p);
+            p.onLand?.Invoke(p.to, hitTarget);
+            p.onLand = null;
+        }
+
+        void LandDamage(P p)
+        {
             if (p.aoe > 0)
             {
                 Fx.Burst(p.to, p.aoe * 0.6f, p.c, 0.3f);
-                Sfx.Play(Sfx.I ? Sfx.I.boom : null, 0.5f, 0.08f);
+                if (!p.quiet) Sfx.Play(Sfx.I ? Sfx.I.boom : null, 0.5f, 0.08f);
                 if (p.team == Team.Player)
                 {
                     DemonGrid.Query(p.to, p.aoe, hits);

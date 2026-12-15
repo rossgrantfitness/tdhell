@@ -51,6 +51,7 @@ namespace TDFH
         }
 
         void Fill(Rect r, Color c) { var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, white); GUI.color = o; }
+        void Outline(Rect r, Color c, float t) { Fill(new Rect(r.x - t, r.y - t, r.width + 2 * t, t), c); Fill(new Rect(r.x - t, r.yMax, r.width + 2 * t, t), c); Fill(new Rect(r.x - t, r.y, t, r.height), c); Fill(new Rect(r.xMax, r.y, t, r.height), c); }
         void PanelRect(Rect r) { Fill(r, Panel); Fill(new Rect(r.x, r.y, r.width, 2), new Color(Ember.r, Ember.g, Ember.b, .5f)); uiRects.Add(r); }
         void Bar(Rect r, float f, Color c) { Fill(r, new Color(0, 0, 0, .7f)); Fill(new Rect(r.x + 1, r.y + 1, (r.width - 2) * Mathf.Clamp01(f), r.height - 2), c); }
         bool Btn(Rect r, string text, bool enabled = true)
@@ -77,6 +78,7 @@ namespace TDFH
             if (gm.phase == Phase.Briefing) { Briefing(gm, vw); return; }
 
             TopBar(gm, vw);
+            BossBar(gm, vw);
             HeroPanel(gm, vw);
             if (gm.buildMode) BuildPanel(gm);
             if (gm.shopOpen) Shop(gm, vw);
@@ -110,7 +112,10 @@ namespace TDFH
                 Bar(new Rect(x - w / 2, y, w, 6), u.hp / u.maxHp, c);
             }
             foreach (var e in Enemy.All)
+            {
+                if (e.def.boss) continue; // has its own big bar at the top
                 if (e.hp < e.maxHp || e.def.elite) Draw(e, e.def.elite ? new Color(1f, .5f, 0f) : new Color(.85f, .15f, .1f), e.def.elite ? 90 : Mathf.Clamp(e.maxHp / 8f, 26, 60));
+            }
             foreach (var u in Unit.Players)
             {
                 if (!u.Alive) continue;
@@ -140,6 +145,20 @@ namespace TDFH
             GUI.Label(new Rect(r.x + 680, 36, 340, 26), $"<size=15>{gm.modifier.name}  ·  F1 help  ·  P shop  ·  B build</size>", label);
         }
 
+        // ---------- boss ----------
+        void BossBar(GameManager gm, float vw)
+        {
+            var b = gm.Boss;
+            if (b == null || !b.Alive) return;
+            var r = new Rect(vw / 2 - 420, 74, 840, 46);
+            PanelRect(r);
+            Bar(new Rect(r.x + 12, r.y + 24, r.width - 24, 14), b.hp / b.maxHp, new Color(.8f, .1f, .05f));
+            foreach (float mark in new[] { 0.66f, 0.4f, 0.33f })
+                Fill(new Rect(r.x + 12 + (r.width - 24) * mark, r.y + 22, 2, 18), new Color(1f, .8f, .3f, .8f));
+            var phase = b is Butcher bu && bu.BossState == "ENRAGED" ? "  <color=#ff3a20>ENRAGED</color>" : "";
+            GUI.Label(new Rect(r.x + 12, r.y, r.width - 24, 26), $"<size=18><b>{b.def.name.ToUpper()}</b>  {b.hp:0} / {b.maxHp:0}{phase}</size>", center);
+        }
+
         // ---------- hero ----------
         void HeroPanel(GameManager gm, float vw)
         {
@@ -147,8 +166,8 @@ namespace TDFH
             if (h == null) return;
             var r = new Rect(vw / 2 - 380, VH - 170, 760, 170);
             PanelRect(r);
-            GUI.Label(new Rect(r.x + 16, r.y + 8, 300, 34), $"<b>GUNNY</b>  <color=#{Hex(Ember)}>Lv {h.level}</color>{(h.ascended ? " <color=#ffe070>ASCENDED</color>" : "")}", big);
-            GUI.Label(new Rect(r.x + 16, r.y + 44, 340, 26), $"<size=17>{Hero.WeaponNames[h.weapon]} · AD {h.AD:0} · Armor {h.armor * 100:0}% · Rng {h.WeaponRange:0}</size>", label);
+            GUI.Label(new Rect(r.x + 16, r.y + 8, 300, 34), $"<b>{h.DisplayName.ToUpper()}</b>  <color=#{Hex(Ember)}>Lv {h.level}</color>{(h.ascended ? " <color=#ffe070>ASCENDED</color>" : "")}{(h.Stunned ? " <color=#ff5040>STUNNED</color>" : "")}", big);
+            GUI.Label(new Rect(r.x + 16, r.y + 44, 340, 26), $"<size=17>{h.StatusLine}</size>", label);
             Bar(new Rect(r.x + 16, r.y + 76, 330, 20), h.hp / h.maxHp, new Color(.3f, .9f, .35f));
             GUI.Label(new Rect(r.x + 20, r.y + 73, 330, 26), $"<size=15><color=#0b1a0b><b>{h.hp:0} / {h.maxHp:0}</b></color></size>", label);
             Bar(new Rect(r.x + 16, r.y + 102, 330, 10), h.level >= 100 ? 1 : h.xp / h.XpToNext, new Color(.5f, .8f, 1f));
@@ -168,11 +187,11 @@ namespace TDFH
                 Fill(ar, locked ? new Color(.1f, .1f, .1f) : new Color(.2f, .15f, .12f));
                 if (h.cd[i] > 0)
                 {
-                    float f = h.cd[i] / (h.cdMax[i] * h.CdMult);
+                    float f = Mathf.Clamp01(h.cd[i] / (h.CdMax[i] * h.CdMult));
                     Fill(new Rect(ar.x, ar.y + ar.height * (1 - f), ar.width, ar.height * f), new Color(0, 0, 0, .6f));
                 }
                 GUI.Label(new Rect(ar.x + 6, ar.y + 2, 80, 34), $"<b>{keys[i]}</b>", big);
-                GUI.Label(new Rect(ar.x + 4, ar.y + 40, 82, 60), $"<size=15>{Hero.AbilityNames[i]}</size>", new GUIStyle(small) { fontSize = 15, alignment = TextAnchor.UpperCenter });
+                GUI.Label(new Rect(ar.x + 4, ar.y + 40, 82, 60), $"<size=15>{h.AbilityName(i)}</size>", new GUIStyle(small) { fontSize = 15, alignment = TextAnchor.UpperCenter });
                 GUI.Label(new Rect(ar.x + 4, ar.y + 100, 82, 22), locked ? "<size=13>Lv 25</size>" : $"<size=14>Rank {h.rank[i]}</size>", center);
                 if (h.cd[i] > 0) GUI.Label(new Rect(ar.x, ar.y + 116, 88, 22), $"<color=#ffaa55>{h.cd[i]:0.0}</color>", center);
             }
@@ -187,7 +206,7 @@ namespace TDFH
             var pad = gm.selectedPad;
             if (pad == null)
             {
-                GUI.Label(new Rect(r.x + 14, r.y + 52, 440, 200), "Left-click a build pad.\n\n<color=#c9a060>Side pads</color>: turrets & support.\n<color=#c06030>Road pads</color>: walls & traps.\n\nGamepad: the pad nearest Gunny is selected. D-pad < > picks, A builds.", small);
+                GUI.Label(new Rect(r.x + 14, r.y + 52, 440, 200), "Left-click a build pad.\n\n<color=#c9a060>Side pads</color>: turrets & support.\n<color=#c06030>Road pads</color>: walls & traps.\n\nGamepad: the pad nearest your hero is selected. D-pad < > picks, A builds.", small);
                 return;
             }
             if (pad.Empty)
@@ -244,19 +263,42 @@ namespace TDFH
 
             var m = new Rect(80, 230, 820, 520);
             PanelRect(m);
-            GUI.Label(new Rect(m.x + 20, m.y + 14, 780, 40), "<b>MISSION 1-1: DOWNTOWN — HOLD THE LINE</b>", big);
-            GUI.Label(new Rect(m.x + 20, m.y + 64, 780, 440),
-                "Two hell gates have torn open on the North and South roads. The demons will march on the Enclave Core.\n\n" +
-                $"<color=#ffaa55>OBJECTIVE</color>  The Core must survive {gm.TotalWaves} waves. The last wave is the <color=#ff4422>Hellstorm</color>.\n" +
-                "<color=#ffaa55>HERO</color>  Gunny: retired gunnery sergeant. Turrets near him fire 15% faster.\n" +
+            GUI.Label(new Rect(m.x + 20, m.y + 10, 780, 30), "<b>MISSION</b>", label);
+            for (int i = 0; i < 2; i++)
+            {
+                bool sel = gm.mission == i, open = gm.MissionUnlocked(i);
+                string txt = open ? (sel ? $"<b>{GameManager.MissionNames[i]}</b>" : GameManager.MissionNames[i])
+                                  : $"<size=15>LOCKED: reach wave {GameManager.BossUnlockWave} in 1-1</size>";
+                var br = new Rect(m.x + 20 + i * 395, m.y + 42, 385, 52);
+                if (sel) Outline(br, Ember, 3);
+                if (Btn(br, $"<size=17>{txt}</size>", open)) gm.SelectMission(i);
+            }
+            GUI.Label(new Rect(m.x + 20, m.y + 104, 780, 30), "<b>HERO</b>", label);
+            string[] heroes = { "GUNNY  <size=14>Gunner / builder</size>", "VEX  <size=14>Thrower / skirmisher</size>" };
+            for (int i = 0; i < 2; i++)
+            {
+                bool sel = gm.Meta.selectedHero == i;
+                var br = new Rect(m.x + 20 + i * 395, m.y + 136, 385, 52);
+                if (sel) Outline(br, Ember, 3);
+                if (Btn(br, sel ? $"<b>{heroes[i]}</b>" : heroes[i])) gm.SelectHero(i);
+            }
+            string brief = gm.mission == 1
+                ? "The thing with the meat hook has crawled out of the subway, and it is coming for the Enclave.\n" +
+                  $"<color=#ffaa55>OBJECTIVE</color>  Survive {gm.TotalWaves} waves. <color=#ff4422>The Butcher</color> arrives with the last. Kill him.\n" +
+                  "<color=#ffaa55>INTEL</color>  A red line means the hook is coming: step aside. He slams anything close, calls the horde at 66% and 33% health, and enrages below 40%.\n"
+                : "Two hell gates have torn open on the North and South roads. The demons will march on the Enclave Core.\n" +
+                  $"<color=#ffaa55>OBJECTIVE</color>  The Core must survive {gm.TotalWaves} waves. The last wave is the <color=#ff4422>Hellstorm</color>.\n";
+            GUI.Label(new Rect(m.x + 20, m.y + 200, 780, 310),
+                brief +
+                $"<color=#ffaa55>HERO</color>  {gm.Hero.DisplayName}: {gm.Hero.Tagline}\n" +
                 $"<color=#ffaa55>THREAT</color>  {gm.modifier.name}: {gm.modifier.desc}\n\n" +
-                "Spend <b>Scrap</b> on defenses (B). Spend <b>Gold</b> on gear (P). Survivor squads march out every 30 seconds.\n" +
-                "Gunny levels 1->100 during the mission. Win or lose, you keep Supplies and Embers for the Enclave.", small);
+                "Spend <b>Scrap</b> on defenses (B) and <b>Gold</b> on gear (P). Survivor squads march out every 30 seconds. " +
+                "Your hero levels 1->100 during the mission. Win or lose, you keep Supplies and Embers for the Enclave.", small);
 
             var e = new Rect(940, 230, 900, 520);
             PanelRect(e);
             GUI.Label(new Rect(e.x + 20, e.y + 14, 860, 40), $"<b>THE ENCLAVE</b>   <color=#d8c890>{gm.Meta.supplies} Supplies</color>   <color=#ff8040>{gm.Meta.embers} Embers</color>", big);
-            GUI.Label(new Rect(e.x + 20, e.y + 54, 860, 26), $"<size=16>Runs {gm.Meta.runs} · Wins {gm.Meta.wins} · Best wave {gm.Meta.bestWave} · Best level {gm.Meta.bestLevel}</size>", label);
+            GUI.Label(new Rect(e.x + 20, e.y + 54, 860, 26), $"<size=16>Runs {gm.Meta.runs} · Wins {gm.Meta.wins} · Best wave {gm.Meta.bestWave} · Best level {gm.Meta.bestLevel} · Butchers slain {gm.Meta.bossKills}</size>", label);
             var ups = gm.Meta.Upgrades();
             for (int i = 0; i < ups.Length; i++)
             {
@@ -283,10 +325,12 @@ namespace TDFH
             Fill(new Rect(0, 0, vw, VH), new Color(0, 0, 0, 0.6f));
             var r = new Rect(vw / 2 - 450, 220, 900, 600);
             PanelRect(r);
-            GUI.Label(new Rect(r.x, r.y + 30, r.width, 90), won ? "<size=56><color=#ffd060>THE LINE HOLDS</color></size>" : "<size=50><color=#ff3a20>THE ENCLAVE HAS FALLEN</color></size>", huge);
+            string head = won ? (gm.mission == 1 ? "THE BUTCHER IS DEAD" : "THE LINE HOLDS") : "THE ENCLAVE HAS FALLEN";
+            GUI.Label(new Rect(r.x, r.y + 30, r.width, 90), won ? $"<size=56><color=#ffd060>{head}</color></size>" : $"<size=50><color=#ff3a20>{head}</color></size>", huge);
             int waves = won ? gm.wave : Mathf.Max(0, gm.wave - 1);
-            GUI.Label(new Rect(r.x + 80, r.y + 150, 740, 300),
-                $"Waves held: <b>{waves}/{gm.TotalWaves}</b>\nDemons killed: <b>{gm.kills}</b>   (elites {gm.eliteKills})\nGunny reached level <b>{gm.Hero.level}</b>\nTime: {Mathf.FloorToInt(gm.matchTime / 60)}:{Mathf.FloorToInt(gm.matchTime % 60):00}\n\n" +
+            string bossLine = gm.mission == 1 ? (gm.bossSlain ? "\n<color=#ffd060>The Butcher was slain.</color>" : gm.Boss != null ? $"\nThe Butcher had {gm.Boss.hp / gm.Boss.maxHp * 100:0}% health left." : "") : "";
+            GUI.Label(new Rect(r.x + 80, r.y + 150, 740, 330),
+                $"Waves held: <b>{waves}/{gm.TotalWaves}</b>\nDemons killed: <b>{gm.kills}</b>   (elites {gm.eliteKills})\n{gm.Hero.DisplayName} reached level <b>{gm.Hero.level}</b>\nTime: {Mathf.FloorToInt(gm.matchTime / 60)}:{Mathf.FloorToInt(gm.matchTime % 60):00}{bossLine}\n\n" +
                 $"<color=#d8c890>+{gm.rewardSupplies} Supplies</color>{(won ? "" : "  (halved on a loss)")}\n<color=#ff8040>+{gm.rewardEmbers} Embers</color>\n\n<size=18>Spend them in the Enclave to come back stronger.</size>", label);
             if (Btn(new Rect(r.x + 250, r.y + 500, 400, 70), "<size=26><b>RETURN TO ENCLAVE</b></size>\n<size=14>Enter / A</size>")) gm.Restart();
         }
@@ -310,17 +354,15 @@ namespace TDFH
             GUI.Label(new Rect(r.x + 24, r.y + 16, 850, 40), "<b>HOW TO HOLD THE LINE</b>  <size=16>(F1 to close)</size>", big);
             GUI.Label(new Rect(r.x + 24, r.y + 70, 850, 680),
                 "<color=#ffaa55>Goal</color>: keep the Enclave Core (left) alive. Demons pour out of the two hell gates (right) along the roads.\n\n" +
-                "<color=#ffaa55>Gunny</color>: right-click to move, right-click a demon to shoot it. Press A then left-click to attack-move. He auto-fires when standing still.\n" +
-                "  Q  Weapon Swap: Shotgun (cone) -> Rifle (range) -> LMG (fast, slower walk)\n" +
-                "  W  Field Turret: free temporary turret\n" +
-                "  E  Frag Out: grenade that blasts demons back\n" +
-                "  R  Danger Close: artillery barrage (unlocks at level 25)\n" +
-                "  Passive Old Habits: turrets near Gunny fire 15% faster. Stand behind your guns.\n\n" +
+                "<color=#ffaa55>Your hero</color>: right-click to move, right-click a demon to attack it. Press A then left-click to attack-move. Heroes auto-attack when standing still. Ultimates (R) unlock at level 25.\n" +
+                "  <b>Gunny</b>  Q Weapon Swap (Shotgun / Rifle / LMG) · W Field Turret · E Frag Out · R Danger Close. Turrets near him fire 15% faster.\n" +
+                "  <b>Vex</b>  Q Fan of Knives · W Molotov (burning ground) · E Tumble (dash, next knife empowered) · R Thousand Cuts. Every 3rd knife ricochets.\n" +
+                "<color=#ffaa55>The Butcher</color>: a red line is his hook: sidestep it. Don't stand next to him when the red ring appears.\n\n" +
                 "<color=#ffaa55>Building</color>: click a pad, then pick with 1-9. Side pads take turrets, road pads take walls and traps.\n" +
                 "  Walls stop the horde. Siegebreakers wreck them. Hellhounds sprint past everything but walls.\n" +
                 "  Brutes shrug off light guns: use Sniper Perches. Mortars and flamers melt crowds.\n" +
                 "  Upgrade (U) twice per building, sell (X) for 70%.\n\n" +
-                "<color=#ffaa55>Gold</color> comes from kills (+50% if Gunny lands the kill). Buy items in the shop (P), 6 slots.\n" +
+                "<color=#ffaa55>Gold</color> comes from kills (+50% if your hero lands the kill). Buy items in the shop (P), 6 slots.\n" +
                 "<color=#ffaa55>Hell Knights</color> lead waves and buff demons around them. Focus them down.\n" +
                 "<color=#ffaa55>Between runs</color>: Supplies and Embers buy permanent Enclave upgrades.", small);
         }

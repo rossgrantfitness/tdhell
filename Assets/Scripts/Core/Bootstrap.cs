@@ -75,18 +75,33 @@ namespace TDFH
                 foreach (var b in gm.Buildings.ToArray()) if (b.CanUpgrade && gm.Scrap >= b.UpgradeCost) gm.TryUpgrade(b);
                 foreach (var it in gm.Cfg.items) if (gm.Hero.CanBuy(it)) gm.Hero.Buy(it);
             }
-            // Keep Gunny useful: stand near the front of a lane.
-            if (gm.InMatch && gm.Hero != null && !gm.Hero.Dead && Time.frameCount % 120 == 0)
+            // Keep the hero useful: stand near the front of a lane (or near the boss), and use every ability.
+            if (gm.InMatch && gm.Hero != null && !gm.Hero.Dead && !gm.Hero.Stunned && Time.frameCount % 120 == 0)
             {
-                var hp = gm.Lanes[(int)(t / 20) % gm.Lanes.Length][3];
-                gm.Hero.transform.position = Vector3.MoveTowards(gm.Hero.Pos, hp, 2f);
+                var hp = gm.Boss != null && gm.Boss.Alive ? gm.Boss.Pos + (gm.Core.Pos - gm.Boss.Pos).normalized * 10f
+                                                          : gm.Lanes[(int)(t / 20) % gm.Lanes.Length][3];
+                gm.Hero.SetPosition(Vector3.MoveTowards(gm.Hero.Pos, hp, 2f));
             }
+            castT -= Time.unscaledDeltaTime;
+            if (gm.phase == Phase.Defense && gm.Hero != null && castT <= 0)
+            {
+                castT = 1.5f;
+                var e = DemonGrid.Nearest(gm.Hero.Pos, 12f);
+                if (e != null)
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int a = (nextCast + k) % 4; // round-robin so every ability gets used, not just Q
+                        if (gm.Hero.TryCast(a, e.Pos)) { casts[a]++; nextCast = a + 1; break; }
+                    }
+            }
+            if (gm.Boss != null && gm.Boss.Alive && bossShots < 2 && t - lastShot > 6) { bossShots++; Shot("boss"); }
 
             logT -= Time.unscaledDeltaTime;
             if (logT <= 0)
             {
                 logT = 5;
-                Debug.Log($"[AUTOTEST] t={t:0} phase={gm.phase} wave={gm.wave} enemies={Enemy.All.Count} core={gm.Core.hp:0}/{gm.Core.maxHp:0} hero=Lv{gm.Hero.level} hp={gm.Hero.hp:0} scrap={gm.Scrap} gold={gm.Gold} kills={gm.kills} buildings={gm.Buildings.Count} squads={gm.Squads.Count} fps={fps:0}");
+                string boss = gm.Boss != null && gm.Boss.Alive ? $" BOSS={gm.Boss.hp:0}/{gm.Boss.maxHp:0}" : "";
+                Debug.Log($"[AUTOTEST] t={t:0} phase={gm.phase} wave={gm.wave} enemies={Enemy.All.Count} core={gm.Core.hp:0}/{gm.Core.maxHp:0} {gm.Hero.DisplayName}=Lv{gm.Hero.level} hp={gm.Hero.hp:0} scrap={gm.Scrap} gold={gm.Gold} kills={gm.kills} buildings={gm.Buildings.Count} squads={gm.Squads.Count} casts={string.Join("/", casts)} fps={fps:0}{boss}");
             }
             if (gm.phase == Phase.Defense && shots < 4 && Enemy.All.Count > 60) Shot("horde");
             if (t > 20 && shots == 1) Shot("prep");
@@ -94,13 +109,16 @@ namespace TDFH
             if (!gm.InMatch && gm.phase != Phase.Briefing || t > 600)
             {
                 Shot("end");
-                Debug.Log($"[AUTOTEST] DONE result={gm.phase} wave={gm.wave} kills={gm.kills} level={gm.Hero.level} avgFps={(fpsN > 0 ? fpsAcc / fpsN : 0):0} minFps={minFps:0}");
+                Debug.Log($"[AUTOTEST] DONE hero={gm.Hero.DisplayName} mission={gm.mission} result={gm.phase} wave={gm.wave} kills={gm.kills} level={gm.Hero.level} bossSlain={gm.bossSlain} casts={string.Join("/", casts)} avgFps={(fpsN > 0 ? fpsAcc / fpsN : 0):0} minFps={minFps:0}");
                 Application.Quit();
                 enabled = false;
             }
         }
 
         float lastShot = -99;
+        float castT;
+        int bossShots, nextCast;
+        readonly int[] casts = new int[4];
         void Shot(string name)
         {
             if (t - lastShot < 4 && name != "end") return;

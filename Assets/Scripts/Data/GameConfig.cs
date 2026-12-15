@@ -48,6 +48,7 @@ namespace TDFH
         public bool runner;   // hellhound: ignores most things, sprints for the core
         public bool siege;    // goes for buildings, triple damage to them
         public bool elite;    // hell knight: buffs nearby demons
+        public bool boss;     // world boss: health bar, CC-resistant
         public float xp = 5, gold = 2, scrap = 2;
         public int embers;
         public Color color = Color.red;
@@ -114,9 +115,11 @@ namespace TDFH
 
         [Header("Data")]
         public HeroDef hero = new HeroDef();
+        public HeroDef vex = new HeroDef { name = "Vex", baseHp = 520, hpPerLevel = 30, baseAd = 24, adPerLevel = 2.4f, moveSpeed = 8.6f, armor = 0.08f, regen = 3.5f };
         public List<TurretDef> buildings = new List<TurretDef>();
         public List<EnemyDef> enemies = new List<EnemyDef>();
-        public List<WaveDef> waves = new List<WaveDef>();
+        [Tooltip("Mission 1-1: Hold the Line")] public List<WaveDef> waves = new List<WaveDef>();
+        [Tooltip("Mission 1-B: The Butcher. The wave containing a boss enemy is the boss wave.")] public List<WaveDef> bossWaves = new List<WaveDef>();
         public List<ItemDef> items = new List<ItemDef>();
         public SquadDef rifleman = new SquadDef();
         public SquadDef shotgunner = new SquadDef { name = "Shotgunner", hp = 200, damage = 24, range = 5, interval = 1.2f, speed = 3.2f, color = new Color(0.25f, 0.35f, 0.6f) };
@@ -129,7 +132,24 @@ namespace TDFH
         {
             var c = Resources.Load<GameConfig>("GameConfig");
             if (c == null || c.buildings.Count == 0) { c = CreateInstance<GameConfig>(); c.FillDefaults(); }
+            else c.MergeDefaults();
             return c;
+        }
+
+        /// <summary>Adds any buildings, enemies, items or wave lists introduced in code since the asset was created. Never overwrites tuned values.</summary>
+        public bool MergeDefaults()
+        {
+            var d = CreateInstance<GameConfig>();
+            d.FillDefaults();
+            bool changed = false;
+            foreach (var b in d.buildings) if (Building(b.id) == null) { buildings.Add(b); changed = true; }
+            foreach (var e in d.enemies) if (Enemy(e.id) == null) { enemies.Add(e); changed = true; }
+            foreach (var it in d.items) if (items.Find(x => x.id == it.id) == null) { items.Add(it); changed = true; }
+            if (waves.Count == 0) { waves = d.waves; changed = true; }
+            if (bossWaves.Count == 0) { bossWaves = d.bossWaves; changed = true; }
+            if (lanes.Count == 0) { lanes = d.lanes; changed = true; }
+            DestroyImmediate(d);
+            return changed;
         }
 
         static Color C(float r, float g, float b) => new Color(r, g, b);
@@ -161,7 +181,27 @@ namespace TDFH
                 new EnemyDef { id="brute", name="Brute", hp=700, speed=1.9f, damage=45, attackInterval=1.6f, range=1.4f, aggro=7, armor=.5f, xp=40, gold=15, scrap=10, color=C(.3f,.15f,.12f), size=new Vector3(1.8f,2.6f,1.8f) },
                 new EnemyDef { id="siege", name="Siegebreaker", hp=1100, speed=1.6f, damage=60, attackInterval=2.2f, range=1.8f, aggro=14, siege=true, armor=.3f, xp=60, gold=20, scrap=15, color=C(.35f,.25f,.15f), size=new Vector3(2.4f,2.2f,2.8f) },
                 new EnemyDef { id="knight", name="Hell Knight", hp=2600, speed=2.2f, damage=70, attackInterval=1.3f, range=1.6f, aggro=9, armor=.35f, elite=true, xp=200, gold=60, scrap=40, embers=1, color=C(.12f,.08f,.08f), size=new Vector3(1.3f,3.4f,1.3f) },
+                new EnemyDef { id="butcher", name="The Butcher", hp=16000, speed=2.0f, damage=90, attackInterval=1.6f, range=2.2f, aggro=10, armor=.3f, boss=true, xp=1500, gold=400, scrap=300, embers=10, color=C(.58f,.32f,.29f), size=new Vector3(3.4f,5f,3f) },
             };
+
+            // Mission 1-B: The Butcher. Shorter; the boss arrives in the last wave with an escort.
+            bossWaves = new List<WaveDef>();
+            int[][] bw =
+            {
+                //     possessed imp hound brute siege knight butcher
+                new[] { 20,      10,  0,    0,    0,    0,     0 },
+                new[] { 25,      12,  6,    1,    0,    0,     0 },
+                new[] { 30,      14,  9,    2,    0,    1,     0 },
+                new[] { 30,      15,  9,    3,    1,    1,     0 },
+                new[] { 40,      16, 10,    2,    1,    1,     1 },
+            };
+            string[] ids = { "possessed", "imp", "hound", "brute", "siege", "knight", "butcher" };
+            for (int n = 0; n < bw.Length; n++)
+            {
+                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.33f, 0.2f, n / 4f), hellstorm = n == bw.Length - 1 };
+                for (int k = 0; k < ids.Length; k++) if (bw[n][k] > 0) w.groups.Add(new SpawnGroup { enemyId = ids[k], count = bw[n][k] });
+                bossWaves.Add(w);
+            }
 
             waves = new List<WaveDef>();
             for (int n = 1; n <= 10; n++)

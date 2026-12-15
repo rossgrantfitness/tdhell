@@ -13,11 +13,15 @@ namespace TDFH
         public int lane;
         int wp, index = -1;
         Vector3 offset;
-        Unit target;
-        float retarget, atkCd, slowT, slowAmt, buffT, stunT, sepTimer;
+        protected Unit target;
+        protected float retarget, atkCd, slowT, slowAmt, buffT, stunT, sepTimer;
+        protected float speedMult = 1f;
         Vector3 knockVel;
-        Transform body;
+        protected Transform body;
         float bob;
+
+        /// <summary>Bosses ignore knockback and most stun.</summary>
+        public bool Unstoppable => def.elite || def.boss;
 
         public static Enemy Spawn(EnemyDef def, int lane, Vector3 pos, Transform parent)
         {
@@ -28,10 +32,11 @@ namespace TDFH
             {
                 var go = new GameObject(def.name);
                 go.transform.SetParent(parent, false);
-                e = go.AddComponent<Enemy>();
+                e = def.id == "butcher" ? go.AddComponent<Butcher>() : go.AddComponent<Enemy>();
                 e.def = def;
                 e.BuildVisual();
             }
+            e.speedMult = 1f;
             e.team = Team.Demon;
             e.maxHp = e.hp = def.hp * GameManager.I.EnemyHpMult;
             e.armor = def.armor;
@@ -47,10 +52,16 @@ namespace TDFH
             e.gameObject.SetActive(true);
             e.index = All.Count;
             All.Add(e);
+            e.OnSpawn();
             return e;
         }
 
-        void BuildVisual()
+        protected virtual void OnSpawn() { }
+
+        /// <summary>Summoned adds continue down the lane from their summoner instead of walking back to the gate.</summary>
+        public void FollowLaneOf(Enemy src) { lane = src.lane; wp = src.wp; }
+
+        protected virtual void BuildVisual()
         {
             var s = def.size;
             body = new GameObject("Body").transform;
@@ -88,15 +99,15 @@ namespace TDFH
             }
         }
 
-        public void Knock(Vector3 v) { if (!def.elite) knockVel += v * (def.armor > 0.4f ? 2f : 5f); }
-        public void Stun(float t) { stunT = Mathf.Max(stunT, def.elite ? t * 0.3f : t); }
-        public void Slow(float amt, float t) { slowAmt = Mathf.Max(slowAmt, amt); slowT = Mathf.Max(slowT, t); }
+        public void Knock(Vector3 v) { if (!Unstoppable) knockVel += v * (def.armor > 0.4f ? 2f : 5f); }
+        public void Stun(float t) { stunT = Mathf.Max(stunT, def.boss ? t * 0.15f : def.elite ? t * 0.3f : t); }
+        public void Slow(float amt, float t) { if (def.boss) amt *= 0.4f; slowAmt = Mathf.Max(slowAmt, amt); slowT = Mathf.Max(slowT, t); }
         public void Buff(float t) { buffT = Mathf.Max(buffT, t); }
 
-        float Speed => def.speed * (slowT > 0 ? 1 - slowAmt : 1) * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemySpeedMult;
-        float Dmg => def.damage * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemyDmgMult;
+        protected float Speed => def.speed * speedMult * (slowT > 0 ? 1 - slowAmt : 1) * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemySpeedMult;
+        protected float Dmg => def.damage * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemyDmgMult;
 
-        public void Tick(float dt)
+        public virtual void Tick(float dt)
         {
             if (hitFlash > 0) hitFlash -= dt;
             if (slowT > 0) { slowT -= dt; if (slowT <= 0) slowAmt = 0; }
@@ -199,7 +210,7 @@ namespace TDFH
             if (body) body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(bob)) * 0.12f, 0);
         }
 
-        void Face(Vector3 dir, float dt)
+        protected void Face(Vector3 dir, float dt)
         {
             dir.y = 0;
             if (dir.sqrMagnitude < 0.001f) return;
@@ -231,7 +242,7 @@ namespace TDFH
             return best;
         }
 
-        void Attack(Unit t)
+        protected virtual void Attack(Unit t)
         {
             float dmg = Dmg;
             if (def.siege && t is Building tb) dmg *= tb.isCore ? 1.5f : 3f;

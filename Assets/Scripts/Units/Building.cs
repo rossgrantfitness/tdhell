@@ -181,7 +181,7 @@ namespace TDFH
 
             float rate = 1f;
             var hero = Hero.I;
-            if (hero != null && hero.Alive && Geo.FlatDist(hero.Pos, Pos) < GameManager.I.Cfg.hero.passiveRadius) rate += GameManager.I.Cfg.hero.passiveFireRate;
+            if (hero != null && hero.Alive) rate += hero.TurretRateBonus(this);
             if (GameManager.I.RadioBuff(Pos)) rate += 0.2f;
             cd -= dt * rate;
 

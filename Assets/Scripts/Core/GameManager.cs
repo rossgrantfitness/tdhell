@@ -23,7 +23,11 @@ namespace TDFH
         public float timer;
         public int Scrap, Gold;
         float goldFrac;
-        public int kills, eliteKills;
+        public int kills, eliteKills, embersEarned;
+        public int mission;          // 0 = 1-1 Hold the Line, 1 = 1-B The Butcher
+        public Enemy Boss;
+        public bool bossSlain, hordeBroken;
+        public static readonly string[] MissionNames = { "1-1  DOWNTOWN: HOLD THE LINE", "1-B  BOSS: THE BUTCHER" };
         public float matchTime;
         public RunModifier modifier;
 
@@ -35,6 +39,7 @@ namespace TDFH
         public Building Core;
         public Hero Hero;
         public Projectiles Proj;
+        public Hazards Hazards;
         public bool ConsumeLeftClick;
 
         // Build controller state
@@ -65,7 +70,17 @@ namespace TDFH
         public float HeroDmgMult => 1f + 0.06f * Meta.upHero;
         public float SquadHpMult => 1f + 0.1f * Meta.upSquad;
         public float SquadDmgMult => 1f + 0.05f * Meta.upSquad + 0.03f * Mathf.Max(0, wave - 1);
-        public int TotalWaves => Cfg.waves.Count;
+        public List<WaveDef> CurrentWaves => mission == 1 ? Cfg.bossWaves : Cfg.waves;
+        public int TotalWaves => CurrentWaves.Count;
+        public const int BossUnlockWave = 5;
+        public bool MissionUnlocked(int m) => m == 0 || Meta.bestWave >= BossUnlockWave || Meta.bossKills > 0;
+
+        static string Arg(string name)
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == name) return args[i + 1];
+            return null;
+        }
 
         void Awake()
         {
@@ -76,13 +91,18 @@ namespace TDFH
             Meta = MetaSave.Load();
             Buildables = Cfg.buildings.FindAll(b => b.buildable);
             Proj = new Projectiles(transform);
+            Hazards = new Hazards(transform);
+            // Command-line overrides (used by the autotest): -hero gunny|vex  -mission hold|boss
+            var heroArg = Arg("-hero"); if (heroArg != null) Meta.selectedHero = heroArg == "vex" ? 1 : 0;
+            var missionArg = Arg("-mission"); if (missionArg != null) Meta.selectedMission = missionArg == "boss" ? 1 : 0;
+            mission = MissionUnlocked(Meta.selectedMission) || missionArg != null ? Meta.selectedMission : 0;
             if (FindFirstObjectByType<Sfx>() == null) new GameObject("Sfx").AddComponent<Sfx>();
             if (FindFirstObjectByType<Fx>() == null) new GameObject("Fx").AddComponent<Fx>();
             if (FindFirstObjectByType<HUD>() == null) gameObject.AddComponent<HUD>();
             modifier = RollModifier();
             MapBuilder.Build(this);
             Scrap = Mathf.RoundToInt((Cfg.startScrap + 75 * Meta.upScrap) * modifier.startScrap);
-            Hero = Hero.Create(Cfg.hero, Cfg.corePos + new Vector3(6, 0, 0), transform);
+            Hero = Hero.Create(Meta.selectedHero, Cfg, Cfg.corePos + new Vector3(6, 0, 0), transform);
             phase = Phase.Briefing;
         }
 
@@ -112,7 +132,7 @@ namespace TDFH
         void StartWave()
         {
             wave++;
-            var def = Cfg.waves[Mathf.Clamp(wave - 1, 0, Cfg.waves.Count - 1)];
+            var def = CurrentWaves[Mathf.Clamp(wave - 1, 0, CurrentWaves.Count - 1)];
             spawnQueue.Clear();
             foreach (var g in def.groups)
             {
@@ -124,6 +144,10 @@ namespace TDFH
             // Shuffle, but keep elites toward the back so they lead the final push.
             for (int i = spawnQueue.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (spawnQueue[i], spawnQueue[j]) = (spawnQueue[j], spawnQueue[i]); }
             spawnQueue.Sort((a, b) => (a.elite ? 1 : 0).CompareTo(b.elite ? 1 : 0));
+            // Bosses make their entrance once about a quarter of the wave is already on the road (queue pops from the end).
+            var bosses = spawnQueue.FindAll(e => e.boss);
+            spawnQueue.RemoveAll(e => e.boss);
+            foreach (var b in bosses) spawnQueue.Insert(Mathf.Clamp(spawnQueue.Count * 3 / 4, 0, spawnQueue.Count), b);
             spawnInterval = def.spawnInterval;
             spawnTimer = 0;
             squadTimer = 0;
@@ -174,6 +198,11 @@ namespace TDFH
                     SpawnSquads();
                 }
 
+                if (hordeBroken && Enemy.All.Count > 0)
+                {
+                    foreach (var fleeing in Enemy.All) Fx.Burst(fleeing.Pos + Vector3.up, 1.2f, new Color(.9f, .25f, .05f), 0.4f);
+                    Enemy.ClearAll();
+                }
                 if (spawnQueue.Count == 0 && Enemy.All.Count == 0) WaveCleared();
             }
 
@@ -183,6 +212,7 @@ namespace TDFH
             for (int i = Squads.Count - 1; i >= 0; i--) { if (i < Squads.Count) Squads[i].Tick(dt); }
             for (int i = Buildings.Count - 1; i >= 0; i--) { if (i < Buildings.Count && phase != Phase.Defeat) Buildings[i].Tick(dt); }
             Proj.Tick(dt);
+            Hazards.Tick(dt);
         }
 
         void LateUpdate()
@@ -218,6 +248,23 @@ namespace TDFH
         {
             kills++;
             if (e.def.elite) eliteKills++;
+            embersEarned += e.def.embers;
+            if (e.def.boss)
+            {
+                bossSlain = true;
+                Meta.bossKills++;
+                Meta.Save();
+                Sfx.Play(Sfx.I.levelUp, 1f, 0);
+                Debug.Log("[BUTCHER] slain");
+                if (mission == 1 && wave >= TotalWaves)
+                {
+                    // The boss is the objective: with him dead the horde breaks and scatters back into the gates.
+                    hordeBroken = true;
+                    spawnQueue.Clear();
+                    Announce($"{e.def.name.ToUpper()} IS DEAD. THE HORDE BREAKS!", 4f);
+                }
+                else Announce($"{e.def.name.ToUpper()} IS DEAD", 4f);
+            }
             Scrap += Mathf.RoundToInt(e.def.scrap);
             Gold += Mathf.RoundToInt(e.def.gold * (killer is Hero ? 1.5f : 1f));
             if (Hero != null) Hero.AddXp(e.def.xp);
@@ -236,19 +283,23 @@ namespace TDFH
             phase = won ? Phase.Victory : Phase.Defeat;
             buildMode = false; shopOpen = false;
             int wavesCleared = won ? wave : Mathf.Max(0, wave - 1);
-            float sup = 40 * wavesCleared + 20 + (won ? 200 : 0);
+            float sup = (mission == 1 ? 60 : 40) * wavesCleared + 20 + (won ? (mission == 1 ? 300 : 200) : 0);
             if (!won) sup *= 0.5f;
             rewardSupplies = Mathf.RoundToInt(sup);
-            rewardEmbers = eliteKills + wavesCleared / 3 + (won ? 5 : 0);
+            rewardEmbers = embersEarned + wavesCleared / 3 + (won ? 5 : 0);
             Meta.supplies += rewardSupplies;
             Meta.embers += rewardEmbers;
             Meta.runs++;
-            if (won) Meta.wins++;
-            Meta.bestWave = Mathf.Max(Meta.bestWave, wavesCleared);
+            if (won) { Meta.wins++; if (mission == 1) Meta.bossWins++; }
+            if (mission == 0) Meta.bestWave = Mathf.Max(Meta.bestWave, wavesCleared);
             Meta.bestLevel = Mathf.Max(Meta.bestLevel, Hero.level);
             Meta.Save();
             Announce(won ? "THE LINE HOLDS" : "THE ENCLAVE HAS FALLEN", 4f);
         }
+
+        /// <summary>Briefing-screen choices are saved and the scene reloads so the map, hero and waves match.</summary>
+        public void SelectHero(int h) { if (Meta.selectedHero == h) return; Meta.selectedHero = h; Meta.Save(); Restart(); }
+        public void SelectMission(int m) { if (Meta.selectedMission == m || !MissionUnlocked(m)) return; Meta.selectedMission = m; Meta.Save(); Restart(); }
 
         public void Restart()
         {

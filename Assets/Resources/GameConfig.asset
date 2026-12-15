@@ -38,6 +38,21 @@ MonoBehaviour:
     respawnPerLevel: 0.15
     passiveRadius: 10
     passiveFireRate: 0.15
+  vex:
+    name: Vex
+    baseHp: 520
+    hpPerLevel: 30
+    baseAd: 24
+    adPerLevel: 2.4
+    moveSpeed: 8.6
+    armor: 0.08
+    regen: 3.5
+    xpBase: 8
+    xpGrowth: 2.2
+    respawnBase: 6
+    respawnPerLevel: 0.15
+    passiveRadius: 10
+    passiveFireRate: 0.15
   buildings:
   - id: mg
     name: MG Nest
@@ -293,6 +308,7 @@ MonoBehaviour:
     runner: 0
     siege: 0
     elite: 0
+    boss: 0
     xp: 6
     gold: 2
     scrap: 2
@@ -312,6 +328,7 @@ MonoBehaviour:
     runner: 0
     siege: 0
     elite: 0
+    boss: 0
     xp: 8
     gold: 3
     scrap: 2
@@ -331,6 +348,7 @@ MonoBehaviour:
     runner: 1
     siege: 0
     elite: 0
+    boss: 0
     xp: 10
     gold: 4
     scrap: 3
@@ -350,6 +368,7 @@ MonoBehaviour:
     runner: 0
     siege: 0
     elite: 0
+    boss: 0
     xp: 40
     gold: 15
     scrap: 10
@@ -369,6 +388,7 @@ MonoBehaviour:
     runner: 0
     siege: 1
     elite: 0
+    boss: 0
     xp: 60
     gold: 20
     scrap: 15
@@ -388,12 +408,33 @@ MonoBehaviour:
     runner: 0
     siege: 0
     elite: 1
+    boss: 0
     xp: 200
     gold: 60
     scrap: 40
     embers: 1
     color: {r: 0.12, g: 0.08, b: 0.08, a: 1}
     size: {x: 1.3, y: 3.4, z: 1.3}
+  - id: butcher
+    name: The Butcher
+    hp: 16000
+    speed: 2
+    damage: 90
+    attackInterval: 1.6
+    range: 2.2
+    aggro: 10
+    armor: 0.3
+    ranged: 0
+    runner: 0
+    siege: 0
+    elite: 0
+    boss: 1
+    xp: 1500
+    gold: 400
+    scrap: 300
+    embers: 10
+    color: {r: 0.58, g: 0.32, b: 0.29, a: 1}
+    size: {x: 3.4, y: 5, z: 3}
   waves:
   - groups:
     - enemyId: possessed
@@ -510,6 +551,70 @@ MonoBehaviour:
     - enemyId: knight
       count: 4
     spawnInterval: 0.16
+    hellstorm: 1
+  bossWaves:
+  - groups:
+    - enemyId: possessed
+      count: 20
+    - enemyId: imp
+      count: 10
+    spawnInterval: 0.33
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 25
+    - enemyId: imp
+      count: 12
+    - enemyId: hound
+      count: 6
+    - enemyId: brute
+      count: 1
+    spawnInterval: 0.2975
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 30
+    - enemyId: imp
+      count: 14
+    - enemyId: hound
+      count: 9
+    - enemyId: brute
+      count: 2
+    - enemyId: knight
+      count: 1
+    spawnInterval: 0.26500002
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 30
+    - enemyId: imp
+      count: 15
+    - enemyId: hound
+      count: 9
+    - enemyId: brute
+      count: 3
+    - enemyId: siege
+      count: 1
+    - enemyId: knight
+      count: 1
+    spawnInterval: 0.2325
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 40
+    - enemyId: imp
+      count: 16
+    - enemyId: hound
+      count: 10
+    - enemyId: brute
+      count: 2
+    - enemyId: siege
+      count: 1
+    - enemyId: knight
+      count: 1
+    - enemyId: butcher
+      count: 1
+    spawnInterval: 0.2
     hellstorm: 1
   items:
   - id: boots

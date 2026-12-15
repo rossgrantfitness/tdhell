@@ -22,11 +22,18 @@ public static class TDFHSetup
         MakeMat("Assets/Resources/TDFH_Lit.mat", "Universal Render Pipeline/Lit");
         MakeMat("Assets/Resources/TDFH_Unlit.mat", "Universal Render Pipeline/Unlit");
 
-        if (AssetDatabase.LoadAssetAtPath<GameConfig>(ConfigPath) == null)
+        var existing = AssetDatabase.LoadAssetAtPath<GameConfig>(ConfigPath);
+        if (existing == null)
         {
             var c = ScriptableObject.CreateInstance<GameConfig>();
             c.FillDefaults();
             AssetDatabase.CreateAsset(c, ConfigPath);
+        }
+        else if (existing.MergeDefaults())
+        {
+            // New content added in code (e.g. the Butcher, boss waves) is written into the tunable asset.
+            EditorUtility.SetDirty(existing);
+            Debug.Log("[TDFH] GameConfig: merged new defaults");
         }
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

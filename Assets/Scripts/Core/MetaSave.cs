@@ -10,8 +10,11 @@ namespace TDFH
     {
         public int supplies, embers, runs, wins, bestWave, bestLevel;
         public int upScrap, upCore, upSquad, upTurret, upHero;
+        public int selectedHero, selectedMission, bossKills, bossWins;
 
-        static string FilePath => Path.Combine(Application.persistentDataPath, "save.json");
+        // Automated test runs keep their own save so they never touch the player's progress.
+        static string FilePath => Path.Combine(Application.persistentDataPath,
+            Environment.CommandLine.Contains("-autotest") ? "save_autotest.json" : "save.json");
 
         public static MetaSave Load()
         {
@@ -37,7 +40,7 @@ namespace TDFH
             new Upgrade { name = "Wall Works",    desc = "+15% Core HP",                level = upCore,   max = 5, cost = 60 * (upCore + 1) },
             new Upgrade { name = "Barracks",      desc = "+1 rifleman per squad, +10% squad HP", level = upSquad, max = 3, cost = 100 * (upSquad + 1) },
             new Upgrade { name = "Armory",        desc = "+8% turret damage",           level = upTurret, max = 5, cost = 3 * (upTurret + 1), embersCurrency = true },
-            new Upgrade { name = "Training Yard", desc = "+6% Gunny damage",            level = upHero,   max = 5, cost = 3 * (upHero + 1), embersCurrency = true },
+            new Upgrade { name = "Training Yard", desc = "+6% hero damage", level = upHero,   max = 5, cost = 3 * (upHero + 1), embersCurrency = true },
         };
 
         public bool TryBuy(int i)
