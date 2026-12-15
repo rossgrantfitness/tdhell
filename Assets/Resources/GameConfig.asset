@@ -1,0 +1,701 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2cebf08e3c31422409b03157840a7bf8, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: Assembly-CSharp::TDFH.GameConfig
+  startScrap: 400
+  coreHp: 4000
+  prepTime: 75
+  breakTime: 20
+  squadInterval: 30
+  passiveGoldPerSec: 2
+  sellRefund: 0.7
+  waveClearScrapBase: 100
+  waveClearScrapPerWave: 25
+  waveClearXpPerWave: 150
+  corePos: {x: -56, y: 0, z: 0}
+  hero:
+    name: Gunny
+    baseHp: 650
+    hpPerLevel: 38
+    baseAd: 20
+    adPerLevel: 2
+    moveSpeed: 7.5
+    armor: 0.15
+    regen: 4
+    xpBase: 8
+    xpGrowth: 2.2
+    respawnBase: 6
+    respawnPerLevel: 0.15
+    passiveRadius: 10
+    passiveFireRate: 0.15
+  buildings:
+  - id: mg
+    name: MG Nest
+    desc: Fast, steady fire.
+    kind: 0
+    buildable: 1
+    lanePad: 0
+    cost: 100
+    hp: 300
+    damage: 9
+    range: 11
+    minRange: 0
+    fireInterval: 0.18
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.55, g: 0.5, b: 0.35, a: 1}
+    size: {x: 1.6, y: 1.2, z: 1.6}
+  - id: sniper
+    name: Sniper Perch
+    desc: Long range, armor-piercing. Kills Brutes.
+    kind: 0
+    buildable: 1
+    lanePad: 0
+    cost: 175
+    hp: 250
+    damage: 75
+    range: 20
+    minRange: 0
+    fireInterval: 1.6
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0.75
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.35, g: 0.42, b: 0.3, a: 1}
+    size: {x: 1.2, y: 3.2, z: 1.2}
+  - id: mortar
+    name: Mortar
+    desc: Area damage. Can't hit close.
+    kind: 0
+    buildable: 1
+    lanePad: 0
+    cost: 225
+    hp: 300
+    damage: 55
+    range: 18
+    minRange: 5
+    fireInterval: 2.4
+    shot: 1
+    aoe: 3.2
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.4, g: 0.4, b: 0.45, a: 1}
+    size: {x: 1.8, y: 1, z: 1.8}
+  - id: flamer
+    name: Flamethrower
+    desc: Short range cone that melts fodder.
+    kind: 0
+    buildable: 1
+    lanePad: 0
+    cost: 150
+    hp: 350
+    damage: 7
+    range: 6.5
+    minRange: 0
+    fireInterval: 0.12
+    shot: 2
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.6, g: 0.25, b: 0.1, a: 1}
+    size: {x: 1.4, y: 1.4, z: 1.4}
+  - id: radio
+    name: Radio Tower
+    desc: Nearby turrets fire 20% faster.
+    kind: 3
+    buildable: 1
+    lanePad: 0
+    cost: 200
+    hp: 250
+    damage: 10
+    range: 9
+    minRange: 0
+    fireInterval: 0.5
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.5, g: 0.5, b: 0.55, a: 1}
+    size: {x: 0.6, y: 5, z: 0.6}
+  - id: sandbags
+    name: Sandbag Line
+    desc: Blocks the road. Cheap.
+    kind: 1
+    buildable: 1
+    lanePad: 1
+    cost: 50
+    hp: 700
+    damage: 10
+    range: 10
+    minRange: 0
+    fireInterval: 0.5
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.5, g: 0.45, b: 0.3, a: 1}
+    size: {x: 5.5, y: 1.2, z: 1.4}
+  - id: barricade
+    name: Car Barricade
+    desc: Blocks the road. Tough.
+    kind: 1
+    buildable: 1
+    lanePad: 1
+    cost: 120
+    hp: 1600
+    damage: 10
+    range: 10
+    minRange: 0
+    fireInterval: 0.5
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.35, g: 0.15, b: 0.12, a: 1}
+    size: {x: 5.8, y: 1.6, z: 2.4}
+  - id: spikes
+    name: Spike Strip
+    desc: Damages and slows demons on top.
+    kind: 2
+    buildable: 1
+    lanePad: 1
+    cost: 75
+    hp: 300
+    damage: 14
+    range: 2.8
+    minRange: 0
+    fireInterval: 0.5
+    shot: 0
+    aoe: 0
+    slow: 0.35
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.3, g: 0.3, b: 0.3, a: 1}
+    size: {x: 5, y: 0.12, z: 2.4}
+  - id: propane
+    name: Propane Mine
+    desc: One big explosion.
+    kind: 2
+    buildable: 1
+    lanePad: 1
+    cost: 60
+    hp: 300
+    damage: 240
+    range: 1.8
+    minRange: 0
+    fireInterval: 0.1
+    shot: 0
+    aoe: 4.5
+    slow: 0
+    pierce: 0
+    oneShot: 1
+    upgradeMult: 1.45
+    color: {r: 0.8, g: 0.15, b: 0.1, a: 1}
+    size: {x: 0.8, y: 0.9, z: 0.8}
+  - id: lanetower
+    name: Lane Tower
+    desc: 
+    kind: 4
+    buildable: 0
+    lanePad: 0
+    cost: 250
+    hp: 2200
+    damage: 40
+    range: 13
+    minRange: 0
+    fireInterval: 0.75
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0.3
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.3, g: 0.35, b: 0.45, a: 1}
+    size: {x: 2.2, y: 5, z: 2.2}
+  - id: core
+    name: Enclave Core
+    desc: 
+    kind: 5
+    buildable: 0
+    lanePad: 0
+    cost: 0
+    hp: 4000
+    damage: 25
+    range: 12
+    minRange: 0
+    fireInterval: 0.5
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.6, g: 0.7, b: 0.85, a: 1}
+    size: {x: 6, y: 3, z: 6}
+  - id: fieldturret
+    name: Field Turret
+    desc: 
+    kind: 0
+    buildable: 0
+    lanePad: 0
+    cost: 0
+    hp: 200
+    damage: 10
+    range: 10
+    minRange: 0
+    fireInterval: 0.2
+    shot: 0
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.7, g: 0.55, b: 0.2, a: 1}
+    size: {x: 1, y: 1, z: 1}
+  enemies:
+  - id: possessed
+    name: Possessed
+    hp: 90
+    speed: 2.4
+    damage: 12
+    attackInterval: 1.1
+    range: 1
+    aggro: 6
+    armor: 0
+    ranged: 0
+    runner: 0
+    siege: 0
+    elite: 0
+    xp: 6
+    gold: 2
+    scrap: 2
+    embers: 0
+    color: {r: 0.45, g: 0.5, b: 0.4, a: 1}
+    size: {x: 0.8, y: 1.6, z: 0.8}
+  - id: imp
+    name: Imp
+    hp: 45
+    speed: 3.6
+    damage: 9
+    attackInterval: 1.4
+    range: 8
+    aggro: 10
+    armor: 0
+    ranged: 1
+    runner: 0
+    siege: 0
+    elite: 0
+    xp: 8
+    gold: 3
+    scrap: 2
+    embers: 0
+    color: {r: 0.85, g: 0.25, b: 0.12, a: 1}
+    size: {x: 0.7, y: 1, z: 0.7}
+  - id: hound
+    name: Hellhound
+    hp: 70
+    speed: 7.5
+    damage: 14
+    attackInterval: 0.8
+    range: 1
+    aggro: 3
+    armor: 0
+    ranged: 0
+    runner: 1
+    siege: 0
+    elite: 0
+    xp: 10
+    gold: 4
+    scrap: 3
+    embers: 0
+    color: {r: 0.4, g: 0.05, b: 0.05, a: 1}
+    size: {x: 0.6, y: 0.7, z: 1.5}
+  - id: brute
+    name: Brute
+    hp: 700
+    speed: 1.9
+    damage: 45
+    attackInterval: 1.6
+    range: 1.4
+    aggro: 7
+    armor: 0.5
+    ranged: 0
+    runner: 0
+    siege: 0
+    elite: 0
+    xp: 40
+    gold: 15
+    scrap: 10
+    embers: 0
+    color: {r: 0.3, g: 0.15, b: 0.12, a: 1}
+    size: {x: 1.8, y: 2.6, z: 1.8}
+  - id: siege
+    name: Siegebreaker
+    hp: 1100
+    speed: 1.6
+    damage: 60
+    attackInterval: 2.2
+    range: 1.8
+    aggro: 14
+    armor: 0.3
+    ranged: 0
+    runner: 0
+    siege: 1
+    elite: 0
+    xp: 60
+    gold: 20
+    scrap: 15
+    embers: 0
+    color: {r: 0.35, g: 0.25, b: 0.15, a: 1}
+    size: {x: 2.4, y: 2.2, z: 2.8}
+  - id: knight
+    name: Hell Knight
+    hp: 2600
+    speed: 2.2
+    damage: 70
+    attackInterval: 1.3
+    range: 1.6
+    aggro: 9
+    armor: 0.35
+    ranged: 0
+    runner: 0
+    siege: 0
+    elite: 1
+    xp: 200
+    gold: 60
+    scrap: 40
+    embers: 1
+    color: {r: 0.12, g: 0.08, b: 0.08, a: 1}
+    size: {x: 1.3, y: 3.4, z: 1.3}
+  waves:
+  - groups:
+    - enemyId: possessed
+      count: 15
+    - enemyId: imp
+      count: 7
+    spawnInterval: 0.35
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 20
+    - enemyId: imp
+      count: 10
+    spawnInterval: 0.3288889
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 25
+    - enemyId: imp
+      count: 13
+    - enemyId: hound
+      count: 3
+    spawnInterval: 0.30777776
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 30
+    - enemyId: imp
+      count: 16
+    - enemyId: hound
+      count: 6
+    - enemyId: brute
+      count: 1
+    spawnInterval: 0.28666666
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 35
+    - enemyId: imp
+      count: 19
+    - enemyId: hound
+      count: 9
+    - enemyId: brute
+      count: 2
+    - enemyId: knight
+      count: 1
+    spawnInterval: 0.26555556
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 40
+    - enemyId: imp
+      count: 22
+    - enemyId: hound
+      count: 12
+    - enemyId: brute
+      count: 3
+    - enemyId: siege
+      count: 1
+    spawnInterval: 0.24444443
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 45
+    - enemyId: imp
+      count: 25
+    - enemyId: hound
+      count: 15
+    - enemyId: brute
+      count: 4
+    - enemyId: siege
+      count: 2
+    spawnInterval: 0.22333333
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 50
+    - enemyId: imp
+      count: 28
+    - enemyId: hound
+      count: 18
+    - enemyId: brute
+      count: 5
+    - enemyId: siege
+      count: 3
+    - enemyId: knight
+      count: 2
+    spawnInterval: 0.20222221
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 55
+    - enemyId: imp
+      count: 31
+    - enemyId: hound
+      count: 21
+    - enemyId: brute
+      count: 6
+    - enemyId: siege
+      count: 4
+    spawnInterval: 0.18111111
+    hellstorm: 0
+  - groups:
+    - enemyId: possessed
+      count: 90
+    - enemyId: imp
+      count: 51
+    - enemyId: hound
+      count: 36
+    - enemyId: brute
+      count: 10
+    - enemyId: siege
+      count: 8
+    - enemyId: knight
+      count: 4
+    spawnInterval: 0.16
+    hellstorm: 1
+  items:
+  - id: boots
+    name: Combat Boots
+    cost: 300
+    ad: 0
+    attackSpeed: 0
+    move: 1.5
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0
+    desc: +1.5 move speed
+  - id: hollow
+    name: Hollow Points
+    cost: 450
+    ad: 15
+    attackSpeed: 0
+    move: 0
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0
+    desc: +15 attack damage
+  - id: kevlar
+    name: Kevlar
+    cost: 400
+    ad: 0
+    attackSpeed: 0
+    move: 0
+    armor: 0.12
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0
+    desc: +12% armor
+  - id: medkit
+    name: Field Medkit
+    cost: 350
+    ad: 0
+    attackSpeed: 0
+    move: 0
+    armor: 0
+    hp: 0
+    regen: 6
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0
+    desc: +6 HP/s regen
+  - id: rosary
+    name: Rosary
+    cost: 500
+    ad: 0
+    attackSpeed: 0
+    move: 0
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0.25
+    range: 0
+    pierce: 0
+    desc: +25% ability damage
+  - id: mag
+    name: Extended Mag
+    cost: 550
+    ad: 0
+    attackSpeed: 0.25
+    move: 0
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0
+    desc: +25% attack speed
+  - id: scope
+    name: Scope
+    cost: 650
+    ad: 10
+    attackSpeed: 0
+    move: 0
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 2
+    pierce: 0
+    desc: +2 range, +10 AD
+  - id: stims
+    name: Combat Stims
+    cost: 750
+    ad: 0
+    attackSpeed: 0.15
+    move: 1
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0
+    desc: +15% atk speed, +1 move
+  - id: jerry
+    name: Jerry Can Armor
+    cost: 800
+    ad: 0
+    attackSpeed: 0
+    move: 0
+    armor: 0
+    hp: 350
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0
+    desc: +350 max HP
+  - id: belt
+    name: Grenadier's Belt
+    cost: 900
+    ad: 0
+    attackSpeed: 0
+    move: 0
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 25
+    abilityPower: 0.2
+    range: 0
+    pierce: 0
+    desc: -20% cooldowns, +20% ability dmg
+  - id: saint
+    name: Saint's Bullet
+    cost: 1400
+    ad: 35
+    attackSpeed: 0
+    move: 0
+    armor: 0
+    hp: 0
+    regen: 0
+    haste: 0
+    abilityPower: 0
+    range: 0
+    pierce: 0.4
+    desc: +35 AD, ignore 40% armor
+  rifleman:
+    name: Rifleman
+    hp: 140
+    damage: 11
+    range: 9
+    interval: 0.9
+    speed: 3.2
+    color: {r: 0.3, g: 0.45, b: 0.75, a: 1}
+  shotgunner:
+    name: Shotgunner
+    hp: 200
+    damage: 24
+    range: 5
+    interval: 1.2
+    speed: 3.2
+    color: {r: 0.25, g: 0.35, b: 0.6, a: 1}
+  lanes:
+  - points:
+    - {x: 58, y: 0, z: 26}
+    - {x: 40, y: 0, z: 26}
+    - {x: 24, y: 0, z: 14}
+    - {x: 6, y: 0, z: 20}
+    - {x: -14, y: 0, z: 22}
+    - {x: -32, y: 0, z: 10}
+    - {x: -50, y: 0, z: 2}
+  - points:
+    - {x: 58, y: 0, z: -26}
+    - {x: 40, y: 0, z: -26}
+    - {x: 24, y: 0, z: -14}
+    - {x: 6, y: 0, z: -20}
+    - {x: -14, y: 0, z: -22}
+    - {x: -32, y: 0, z: -10}
+    - {x: -50, y: 0, z: -2}

@@ -1,0 +1,281 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TDFH
+{
+    public class Enemy : Unit
+    {
+        public static readonly List<Enemy> All = new List<Enemy>();
+        static readonly Dictionary<string, Stack<Enemy>> pools = new Dictionary<string, Stack<Enemy>>();
+        static readonly List<Enemy> near = new List<Enemy>();
+
+        public EnemyDef def;
+        public int lane;
+        int wp, index = -1;
+        Vector3 offset;
+        Unit target;
+        float retarget, atkCd, slowT, slowAmt, buffT, stunT, sepTimer;
+        Vector3 knockVel;
+        Transform body;
+        float bob;
+
+        public static Enemy Spawn(EnemyDef def, int lane, Vector3 pos, Transform parent)
+        {
+            if (!pools.TryGetValue(def.id, out var st)) { st = new Stack<Enemy>(); pools[def.id] = st; }
+            Enemy e;
+            if (st.Count > 0) e = st.Pop();
+            else
+            {
+                var go = new GameObject(def.name);
+                go.transform.SetParent(parent, false);
+                e = go.AddComponent<Enemy>();
+                e.def = def;
+                e.BuildVisual();
+            }
+            e.team = Team.Demon;
+            e.maxHp = e.hp = def.hp * GameManager.I.EnemyHpMult;
+            e.armor = def.armor;
+            e.radius = Mathf.Max(def.size.x, def.size.z) * 0.45f;
+            e.barHeight = def.size.y + 0.4f;
+            e.lane = lane;
+            e.wp = 1;
+            var rnd = Random.insideUnitCircle * 2.2f;
+            e.offset = new Vector3(rnd.x, 0, rnd.y);
+            e.target = null; e.retarget = Random.value * 0.3f; e.atkCd = Random.value * def.attackInterval;
+            e.slowT = e.buffT = e.stunT = 0; e.knockVel = Vector3.zero;
+            e.transform.position = pos + e.offset;
+            e.gameObject.SetActive(true);
+            e.index = All.Count;
+            All.Add(e);
+            return e;
+        }
+
+        void BuildVisual()
+        {
+            var s = def.size;
+            body = new GameObject("Body").transform;
+            body.SetParent(transform, false);
+            if (def.id == "hound")
+            {
+                Prim.Make(PrimitiveType.Cube, body, new Vector3(0, s.y * 0.5f, 0), s, def.color, false, false);
+                Prim.Make(PrimitiveType.Cube, body, new Vector3(0, s.y * 0.85f, s.z * 0.55f), new Vector3(s.x * 0.8f, s.y * 0.6f, s.x * 0.8f), def.color * 1.3f, false, false);
+                Prim.Make(PrimitiveType.Sphere, body, new Vector3(0, s.y * 0.95f, s.z * 0.8f), Vector3.one * 0.18f, new Color(1f, .6f, .1f), true, false);
+            }
+            else if (def.id == "brute" || def.id == "siege")
+            {
+                Prim.Make(PrimitiveType.Cube, body, new Vector3(0, s.y * 0.5f, 0), s, def.color, false, false);
+                Prim.Make(PrimitiveType.Cube, body, new Vector3(s.x * 0.6f, s.y * 0.55f, s.z * 0.1f), new Vector3(s.x * 0.35f, s.y * 0.7f, s.x * 0.35f), def.color * 0.8f, false, false);
+                Prim.Make(PrimitiveType.Cube, body, new Vector3(-s.x * 0.6f, s.y * 0.55f, s.z * 0.1f), new Vector3(s.x * 0.35f, s.y * 0.7f, s.x * 0.35f), def.color * 0.8f, false, false);
+                Prim.Make(PrimitiveType.Sphere, body, new Vector3(0, s.y * 0.85f, s.z * 0.5f), Vector3.one * 0.3f, new Color(1f, .5f, .05f), true, false);
+                if (def.id == "siege") Prim.Make(PrimitiveType.Cylinder, body, new Vector3(0, s.y * 0.6f, s.z * 0.65f), new Vector3(1.2f, 0.4f, 1.2f), new Color(.2f, .2f, .2f), false, false).transform.localRotation = Quaternion.Euler(90, 0, 0);
+            }
+            else
+            {
+                Prim.Make(PrimitiveType.Capsule, body, new Vector3(0, s.y * 0.5f, 0), new Vector3(s.x, s.y * 0.5f, s.z), def.color, false, false);
+                Prim.Make(PrimitiveType.Sphere, body, new Vector3(s.x * 0.18f, s.y * 0.82f, s.z * 0.4f), Vector3.one * 0.13f, new Color(1f, .7f, .1f), true, false);
+                Prim.Make(PrimitiveType.Sphere, body, new Vector3(-s.x * 0.18f, s.y * 0.82f, s.z * 0.4f), Vector3.one * 0.13f, new Color(1f, .7f, .1f), true, false);
+                if (def.id == "imp")
+                {
+                    Prim.Make(PrimitiveType.Cube, body, new Vector3(s.x * 0.3f, s.y * 1.05f, 0), new Vector3(.1f, .35f, .1f), new Color(.2f, .05f, .05f), false, false).transform.localRotation = Quaternion.Euler(0, 0, -20);
+                    Prim.Make(PrimitiveType.Cube, body, new Vector3(-s.x * 0.3f, s.y * 1.05f, 0), new Vector3(.1f, .35f, .1f), new Color(.2f, .05f, .05f), false, false).transform.localRotation = Quaternion.Euler(0, 0, 20);
+                }
+                if (def.elite)
+                {
+                    Prim.Make(PrimitiveType.Cube, body, new Vector3(0, s.y * 0.65f, 0), new Vector3(s.x * 1.8f, s.y * 0.12f, s.z * 0.9f), new Color(.25f, .05f, .02f), false, false);
+                    Prim.Make(PrimitiveType.Cube, body, new Vector3(s.x * 0.7f, s.y * 0.6f, s.z * 0.3f), new Vector3(.15f, s.y * 0.9f, .15f), new Color(1f, .4f, .05f), true, false);
+                    Prim.Make(PrimitiveType.Cylinder, body, new Vector3(0, 0.05f, 0), new Vector3(6f, 0.02f, 6f), new Color(.5f, .08f, .02f), true, false);
+                }
+            }
+        }
+
+        public void Knock(Vector3 v) { if (!def.elite) knockVel += v * (def.armor > 0.4f ? 2f : 5f); }
+        public void Stun(float t) { stunT = Mathf.Max(stunT, def.elite ? t * 0.3f : t); }
+        public void Slow(float amt, float t) { slowAmt = Mathf.Max(slowAmt, amt); slowT = Mathf.Max(slowT, t); }
+        public void Buff(float t) { buffT = Mathf.Max(buffT, t); }
+
+        float Speed => def.speed * (slowT > 0 ? 1 - slowAmt : 1) * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemySpeedMult;
+        float Dmg => def.damage * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemyDmgMult;
+
+        public void Tick(float dt)
+        {
+            if (hitFlash > 0) hitFlash -= dt;
+            if (slowT > 0) { slowT -= dt; if (slowT <= 0) slowAmt = 0; }
+            if (buffT > 0) buffT -= dt;
+            atkCd -= dt;
+
+            var pos = transform.position;
+            if (knockVel.sqrMagnitude > 0.01f)
+            {
+                pos += knockVel * dt;
+                knockVel = Vector3.Lerp(knockVel, Vector3.zero, dt * 8f);
+                transform.position = pos;
+            }
+            if (stunT > 0) { stunT -= dt; return; }
+
+            if (def.elite)
+            {
+                DemonGrid.Query(pos, 6f, near);
+                for (int i = 0; i < near.Count; i++) if (near[i] != this) near[i].Buff(0.5f);
+            }
+
+            retarget -= dt;
+            if (retarget <= 0 || (target != null && !target.Alive))
+            {
+                retarget = 0.25f + Random.value * 0.15f;
+                target = FindTarget(pos);
+            }
+
+            Vector3 moveTo;
+            bool attacking = false;
+            if (target != null)
+            {
+                float d = Geo.FlatDist(pos, target.Pos) - target.radius - radius;
+                if (d <= def.range)
+                {
+                    attacking = true;
+                    Face(target.Pos - pos, dt);
+                    if (atkCd <= 0) { atkCd = def.attackInterval; Attack(target); }
+                    moveTo = pos;
+                }
+                else moveTo = target.Pos;
+            }
+            else
+            {
+                var pts = GameManager.I.Lanes[lane];
+                if (wp >= pts.Length) moveTo = GameManager.I.Core ? GameManager.I.Core.Pos : pos;
+                else
+                {
+                    moveTo = pts[wp] + offset;
+                    if (Geo.FlatDist(pos, moveTo) < 1.5f) wp++;
+                }
+            }
+
+            if (!attacking)
+            {
+                var dir = Geo.Flat(moveTo - pos);
+                float m = dir.magnitude;
+                if (m > 0.05f)
+                {
+                    dir /= m;
+                    pos += dir * Mathf.Min(m, Speed * dt);
+                    Face(dir, dt);
+                }
+                bob += dt * Speed * 3f;
+            }
+
+            // Walls physically hold the line.
+            var walls = GameManager.I.Walls;
+            for (int i = 0; i < walls.Count; i++)
+            {
+                var w = walls[i];
+                if (w == null || !w.Alive) continue;
+                float min = w.radius + radius;
+                var off = Geo.Flat(pos - w.Pos);
+                float dd = off.magnitude;
+                if (dd < min && dd > 0.001f) pos = w.Pos + off / dd * min + Vector3.up * pos.y;
+            }
+
+            // Cheap separation so the horde spreads out.
+            sepTimer -= dt;
+            if (sepTimer <= 0)
+            {
+                sepTimer = 0.1f;
+                DemonGrid.Query(pos, radius + 0.6f, near);
+                Vector3 push = Vector3.zero;
+                for (int i = 0; i < near.Count; i++)
+                {
+                    var o = near[i];
+                    if (o == this) continue;
+                    var off = Geo.Flat(pos - o.transform.position);
+                    float dd = off.magnitude;
+                    float min = radius + o.radius;
+                    if (dd < min) push += (dd < 0.01f ? new Vector3(Random.value - .5f, 0, Random.value - .5f) : off / dd) * (min - dd);
+                }
+                pos += Vector3.ClampMagnitude(push, 0.5f);
+            }
+
+            pos.y = 0;
+            transform.position = pos;
+            if (body) body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(bob)) * 0.12f, 0);
+        }
+
+        void Face(Vector3 dir, float dt)
+        {
+            dir.y = 0;
+            if (dir.sqrMagnitude < 0.001f) return;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), dt * 10f);
+        }
+
+        Unit FindTarget(Vector3 pos)
+        {
+            Unit best = null; float bd = float.MaxValue;
+            var pl = Players;
+            for (int i = 0; i < pl.Count; i++)
+            {
+                var u = pl[i];
+                if (!u.Alive) continue;
+                var b = u as Building;
+                if (b != null && !b.Targetable) continue;
+                float d = Geo.FlatDist(pos, u.Pos) - u.radius;
+                float lim = def.aggro;
+                if (def.siege) { if (b == null) { if (d > 2.5f) continue; } else lim += 4; }
+                if (def.runner)
+                {
+                    if (b != null && !(b.Blocks || b.isCore)) continue;
+                    if (b == null) lim = 2.5f;
+                }
+                if (b != null && b.isCore) lim = Mathf.Max(lim, 9f);
+                if (b != null && b.Blocks) lim = Mathf.Max(lim, 3f);
+                if (d < lim && d < bd) { bd = d; best = u; }
+            }
+            return best;
+        }
+
+        void Attack(Unit t)
+        {
+            float dmg = Dmg;
+            if (def.siege && t is Building tb) dmg *= tb.isCore ? 1.5f : 3f;
+            if (def.ranged)
+            {
+                GameManager.I.Proj.Fire(Chest, t, t.Chest, 16f, 0.6f, dmg, 0, Team.Demon, this, new Color(1f, .45f, .05f), 0.35f);
+            }
+            else
+            {
+                t.TakeDamage(dmg, this);
+                if (def.elite || def.siege) { Fx.Burst(t.Chest, 0.6f, new Color(.9f, .2f, .05f), 0.15f); Sfx.Play(Sfx.I.thump, 0.5f); }
+            }
+        }
+
+        protected override void Die(Unit killer)
+        {
+            GameManager.I.OnEnemyKilled(this, killer);
+            Fx.Burst(Chest, radius * 1.4f, new Color(.45f, .02f, .02f), 0.25f);
+            Despawn();
+        }
+
+        public void Despawn()
+        {
+            if (index >= 0 && index < All.Count && All[index] == this)
+            {
+                var last = All[All.Count - 1];
+                All[index] = last; last.index = index;
+                All.RemoveAt(All.Count - 1);
+            }
+            index = -1;
+            gameObject.SetActive(false);
+            pools[def.id].Push(this);
+        }
+
+        /// <summary>Called on scene (re)load: pooled objects from the old scene are gone.</summary>
+        public static void ResetStatics()
+        {
+            All.Clear();
+            pools.Clear();
+        }
+
+        public static void ClearAll()
+        {
+            for (int i = All.Count - 1; i >= 0; i--) All[i].Despawn();
+        }
+    }
+}
