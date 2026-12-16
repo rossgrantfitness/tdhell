@@ -36,7 +36,7 @@ namespace TDFH
             {
                 var go = new GameObject(def.name);
                 go.transform.SetParent(parent, false);
-                e = def.id == "butcher" ? go.AddComponent<Butcher>() : go.AddComponent<Enemy>();
+                e = def.id == "butcher" ? go.AddComponent<Butcher>() : def.champion ? go.AddComponent<DemonChampion>() : go.AddComponent<Enemy>();
                 e.def = def;
                 e.BuildVisual();
                 e.litR = Baker.Bake(e.body, def.id);
@@ -284,6 +284,7 @@ namespace TDFH
         {
             float dmg = Dmg;
             if (def.siege && t is Building tb && !tb.isCore) dmg *= 3f; // wrecks defenses; no bonus against the Core
+            if (def.boss && t is Building bb) dmg *= bb.isCore ? 2f : 3f; // the boss wrecks your shit
             if (def.ranged)
             {
                 GameManager.I.Proj.Fire(Chest, t, t.Chest, 16f, 0.6f, dmg, 0, Team.Demon, this, new Color(1f, .45f, .05f), 0.35f);

@@ -48,7 +48,7 @@ namespace TDFH
         {
             knives++;
             bool ricochet = empowered || knives % 3 == 0;
-            float dmg = AD * (empowered ? 1.6f : 1f);
+            float dmg = AD * (empowered ? 1.4f + 0.15f * rank[2] : 1f); // Tumble ranks power up the empowered knife
             empowered = false;
             System.Action<Vector3, Unit> onLand = null;
             if (ricochet) onLand = (p, hit) => Ricochet(p, hit, dmg * 0.7f);
@@ -78,7 +78,7 @@ namespace TDFH
                 case 0: // Fan of Knives
                 {
                     transform.rotation = Quaternion.LookRotation(dir);
-                    float dmg = (40f + 25f * rank[0]) * AP + 0.45f * AD;
+                    float dmg = (25f + 38f * rank[0]) * AP + 0.45f * AD;
                     DemonGrid.Query(Pos, 11f, hits);
                     var done = new HashSet<Enemy>();
                     for (int k = 0; k < 7; k++)
@@ -102,8 +102,8 @@ namespace TDFH
                 case 1: // Molotov
                 {
                     var p = Pos + Vector3.ClampMagnitude(to, 10f);
-                    float r = 3.5f + 0.15f * rank[1];
-                    float dps = (30f + 18f * rank[1]) * AP + 0.2f * AD;
+                    float r = 3f + 0.3f * rank[1];
+                    float dps = (18f + 24f * rank[1]) * AP + 0.2f * AD;
                     GameManager.I.Proj.Fire(Muzzle, null, p, 16f, 3f, 20f * AP, 2.5f, Team.Player, this, new Color(1f, .5f, .1f), 0.35f, 0, 0, 0,
                         (pt, _) => GameManager.I.Hazards.Add(pt, r, dps, 4f, this));
                     return true;
@@ -149,7 +149,7 @@ namespace TDFH
                 if (cutsTick <= 0)
                 {
                     cutsTick = 0.2f;
-                    float dmg = (25f + 20f * rank[3]) * AP + 0.25f * AD;
+                    float dmg = (15f + 30f * rank[3]) * AP + 0.25f * AD;
                     DemonGrid.Query(Pos, 5f, cutHits);
                     foreach (var e in cutHits) e.TakeDamage(dmg, this, Pierce);
                     if (cutHits.Count > 0) Sfx.Play(Sfx.I.hit, 0.4f);

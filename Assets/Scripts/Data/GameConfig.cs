@@ -49,6 +49,9 @@ namespace TDFH
         public bool siege;    // goes for buildings, triple damage to them
         public bool elite;    // hell knight: buffs nearby demons
         public bool boss;     // world boss: health bar, CC-resistant
+        public bool champion; // named demon lane champion: respawns, has a special ability
+        public string ability = "";          // champion ability: slam | fireball | summon
+        public float abilityCd = 8, abilityDmg = 100, abilityRadius = 4;
         public float xp = 5, gold = 2, scrap = 2;
         public int embers;
         public Color color = Color.red;
@@ -87,44 +90,93 @@ namespace TDFH
     public class HeroDef
     {
         public string name = "Gunny";
-        public float baseHp = 650, hpPerLevel = 38;
-        public float baseAd = 20, adPerLevel = 2.0f;
+        public float baseHp = 620, hpPerLevel = 92;
+        public float baseAd = 22, adPerLevel = 4.2f;
         public float moveSpeed = 7.5f, armor = 0.15f, regen = 4f;
-        public float xpBase = 8, xpGrowth = 3.4f;
-        public float respawnBase = 6, respawnPerLevel = 0.15f;
+        [Tooltip("XP for level 2; each later level needs xpGrowth more.")] public float xpBase = 200, xpGrowth = 100;
+        public float respawnBase = 8, respawnPerLevel = 1.1f;
         public float passiveRadius = 10f, passiveFireRate = 0.15f;
     }
 
     [Serializable]
-    public class LaneDef { public Vector3[] points; }
+    public class LaneDef { public string name; public Vector3[] points; }
+
+    /// <summary>One line of the nonstop wave generator: wave n brings round(base + perWave * (n - fromWave)) of this demon, up to max.</summary>
+    [Serializable]
+    public class WaveGenEntry
+    {
+        public string enemyId;
+        public int fromWave = 1;
+        public float baseCount, perWave;
+        public int maxCount = 999;
+        public int CountFor(int wave) => wave < fromWave ? 0 : Mathf.Min(maxCount, Mathf.RoundToInt(baseCount + perWave * (wave - fromWave)));
+    }
+
+    /// <summary>A level: a boss cocoons at the hell gate, hatches, and marches down a lane. Killing it wins the level.</summary>
+    [Serializable]
+    public class MissionDef
+    {
+        public string name = "1-1  ASHFORD CROSSROADS";
+        public string bossId = "butcher";
+        [Tooltip("Seconds of nonstop waves before the boss hatches.")] public float cocoonTime = 150;
+        [Tooltip("Scales every wave's size.")] public float countMult = 1f;
+        public float hpPerWave = 0.025f, dmgPerWave = 0.02f;
+        public float bossHpMult = 1f;
+        [TextArea] public string brief = "";
+    }
+
+    /// <summary>An allied AI lane champion (the Enclave's other heroes).</summary>
+    [Serializable]
+    public class ChampionDef
+    {
+        public string id = "bigdee", name = "Big Dee", title = "Bruiser";
+        public float hp = 1100, hpPerLevel = 110, damage = 30, dmgPerLevel = 5, range = 2f, attackInterval = 1f, speed = 4.2f, armor = 0.25f;
+        public string ability = "slam";
+        public float abilityCd = 9, abilityDmg = 120, abilityRadius = 4.5f;
+        public float respawnBase = 14, respawnPerLevel = 1.5f;
+        public Color color = Color.blue;
+    }
 
     [CreateAssetMenu(menuName = "TDFH/Game Config")]
     public class GameConfig : ScriptableObject
     {
         [Tooltip("Bumped when a code update replaces content in this asset (see MergeDefaults).")]
         public int dataVersion;
-        public const int CurrentDataVersion = 4;
+        public const int CurrentDataVersion = 5;
 
         [Header("Match")]
         public int startScrap = 400;
-        public float coreHp = 4000;
-        public float prepTime = 60;
-        public float breakTime = 18;
+        public float coreHp = 6000;
+        public float prepTime = 25;
+        public float breakTime = 18; // unused since v5 (waves no longer wait for each other)
+        [Tooltip("A new wave pours out of the gate this often, whether or not the last one is dead.")] public float waveInterval = 26;
         public float squadInterval = 30;
-        public float passiveGoldPerSec = 2;
+        public float passiveGoldPerSec = 3;
+        public float passiveXpPerSec = 2;
+        [Tooltip("Kills within this distance of the hero give full XP; others give xpFarMult.")] public float xpShareRadius = 22, xpFarMult = 0.2f;
         [Tooltip("Multiplies the Scrap every demon drops.")] public float killScrapMult = 0.75f;
         public float sellRefund = 0.7f;
-        public float waveClearScrapBase = 100, waveClearScrapPerWave = 20;
-        public float waveClearXpPerWave = 90;
-        public Vector3 corePos = new Vector3(-56, 0, 0);
+        public float waveClearScrapBase = 100, waveClearScrapPerWave = 20; // unused since v5
+        public float waveClearXpPerWave = 90;                              // unused since v5
+        [Tooltip("Scrap per HP to repair a lane tower; rebuilding a destroyed one costs laneTowerRebuild.")] public float laneTowerRepairPerHp = 0.1f;
+        public int laneTowerRebuild = 500;
+        [Tooltip("Seconds a demon lane champion stays dead.")] public float demonChampionRespawn = 35;
+        [Tooltip("Inside this radius of the hell gate the air itself burns the hero (% max HP per second).")] public float gateBurnRadius = 24, gateBurnPerSec = 0.03f;
+        public float mapHalf = 56;
+        public Vector3 corePos = new Vector3(47, 0, -47);
+        public Vector3 gatePos = new Vector3(-50, 0, 50);
 
         [Header("Data")]
         public HeroDef hero = new HeroDef();
-        public HeroDef vex = new HeroDef { name = "Vex", baseHp = 520, hpPerLevel = 30, baseAd = 24, adPerLevel = 2.4f, moveSpeed = 8.6f, armor = 0.08f, regen = 3.5f };
+        public HeroDef vex = new HeroDef { name = "Vex", baseHp = 520, hpPerLevel = 78, baseAd = 25, adPerLevel = 4.6f, moveSpeed = 8.6f, armor = 0.08f, regen = 3.5f };
         public List<TurretDef> buildings = new List<TurretDef>();
         public List<EnemyDef> enemies = new List<EnemyDef>();
-        [Tooltip("Mission 1-1: Hold the Line")] public List<WaveDef> waves = new List<WaveDef>();
-        [Tooltip("Mission 1-B: The Butcher. The wave containing a boss enemy is the boss wave.")] public List<WaveDef> bossWaves = new List<WaveDef>();
+        public List<MissionDef> missions = new List<MissionDef>();
+        [Tooltip("Nonstop waves: what each wave brings (shared by all levels, scaled by the level's countMult).")] public List<WaveGenEntry> waveGen = new List<WaveGenEntry>();
+        [Tooltip("Allied champions, one per lane (L, mid, 7).")] public List<ChampionDef> champions = new List<ChampionDef>();
+        [Tooltip("Demon champion enemy ids, one per lane (L, mid, 7).")] public List<string> demonChampions = new List<string>();
+        [Tooltip("Pre-v5 fixed waves, kept for old assets.")] public List<WaveDef> waves = new List<WaveDef>();
+        [Tooltip("Pre-v5 fixed waves, kept for old assets.")] public List<WaveDef> bossWaves = new List<WaveDef>();
         public List<ItemDef> items = new List<ItemDef>();
         public SquadDef rifleman = new SquadDef();
         public SquadDef shotgunner = new SquadDef { name = "Shotgunner", hp = 200, damage = 24, range = 5, interval = 1.2f, speed = 3.2f, color = new Color(0.25f, 0.35f, 0.6f) };
@@ -184,6 +236,23 @@ namespace TDFH
                 if (bu != null && dbu != null) bu.hp = dbu.hp;
                 changed = true;
             }
+            if (dataVersion < 5)
+            {
+                // Redesign: square map with three lanes, nonstop waves, boss-cocoon levels, lane champions, LoL-style 1-18 leveling.
+                lanes = d.lanes; missions = d.missions; waveGen = d.waveGen; champions = d.champions; demonChampions = d.demonChampions;
+                coreHp = d.coreHp; prepTime = d.prepTime; corePos = d.corePos; gatePos = d.gatePos; mapHalf = d.mapHalf;
+                waveInterval = d.waveInterval; passiveGoldPerSec = d.passiveGoldPerSec; passiveXpPerSec = d.passiveXpPerSec;
+                xpShareRadius = d.xpShareRadius; xpFarMult = d.xpFarMult; laneTowerRepairPerHp = d.laneTowerRepairPerHp; laneTowerRebuild = d.laneTowerRebuild;
+                demonChampionRespawn = d.demonChampionRespawn; gateBurnRadius = d.gateBurnRadius; gateBurnPerSec = d.gateBurnPerSec;
+                hero = d.hero; vex = d.vex;
+                foreach (var id in new[] { "lanetower", "core" }) { int i = buildings.FindIndex(b => b.id == id); if (i >= 0) buildings[i] = d.Building(id); }
+                { int i = enemies.FindIndex(e => e.id == "butcher"); if (i >= 0) enemies[i] = d.Enemy("butcher"); }
+                changed = true;
+            }
+            if (missions.Count == 0) { missions = d.missions; changed = true; }
+            if (waveGen.Count == 0) { waveGen = d.waveGen; changed = true; }
+            if (champions.Count == 0) { champions = d.champions; changed = true; }
+            if (demonChampions.Count == 0) { demonChampions = d.demonChampions; changed = true; }
             if (dataVersion != CurrentDataVersion) { dataVersion = CurrentDataVersion; changed = true; }
             DestroyImmediate(d);
             return changed;
@@ -206,8 +275,9 @@ namespace TDFH
                 new TurretDef { id="spikes", name="Spike Strip", desc="Damages and slows demons on top.", kind=BuildKind.Trap, lanePad=true, cost=75, damage=14, range=2.8f, fireInterval=0.5f, slow=0.35f, color=C(.3f,.3f,.3f), size=new Vector3(5f,.12f,2.4f) },
                 new TurretDef { id="propane", name="Propane Mine", desc="One big explosion.", kind=BuildKind.Trap, lanePad=true, oneShot=true, cost=60, damage=240, range=1.8f, aoe=4.5f, fireInterval=0.1f, color=C(.8f,.15f,.1f), size=new Vector3(.8f,.9f,.8f) },
                 // not buildable
-                new TurretDef { id="lanetower", name="Lane Tower", kind=BuildKind.LaneTower, buildable=false, cost=250, hp=2200, damage=40, range=13, fireInterval=0.75f, pierce=0.3f, color=C(.3f,.35f,.45f), size=new Vector3(2.2f,5f,2.2f) },
-                new TurretDef { id="core", name="Enclave Core", kind=BuildKind.Core, buildable=false, cost=0, hp=4000, damage=80, range=13, fireInterval=0.4f, color=C(.6f,.7f,.85f), size=new Vector3(6f,3f,6f) },
+                // Checkpoint towers: three per lane. Upgrade (U, 3 times), repair (H) and rebuild them with Scrap.
+                new TurretDef { id="lanetower", name="Checkpoint Tower", desc="Heavy piercing gun. Upgrade, repair, rebuild.", kind=BuildKind.LaneTower, buildable=false, cost=250, hp=4000, damage=60, range=14, fireInterval=0.55f, pierce=0.4f, upgradeMult=1.35f, color=C(.3f,.35f,.45f), size=new Vector3(2.4f,5.5f,2.4f) },
+                new TurretDef { id="core", name="Enclave Core", kind=BuildKind.Core, buildable=false, cost=0, hp=6000, damage=100, range=14, fireInterval=0.35f, color=C(.6f,.7f,.85f), size=new Vector3(6f,3f,6f) },
                 new TurretDef { id="fieldturret", name="Field Turret", buildable=false, cost=0, hp=200, damage=10, range=10, fireInterval=0.2f, color=C(.7f,.55f,.2f), size=new Vector3(1f,1f,1f) },
             };
 
@@ -221,8 +291,43 @@ namespace TDFH
                 new EnemyDef { id="brute", name="Brute", hp=700, speed=1.9f, damage=45, attackInterval=1.6f, range=1.4f, aggro=7, armor=.5f, xp=40, gold=15, scrap=10, color=C(.58f,.32f,.78f), size=new Vector3(1.8f,2.6f,1.8f) },
                 new EnemyDef { id="siege", name="Siegebreaker", hp=1100, speed=1.6f, damage=60, attackInterval=2.2f, range=1.8f, aggro=14, siege=true, armor=.3f, xp=60, gold=20, scrap=15, color=C(.45f,.55f,.7f), size=new Vector3(2.4f,2.2f,2.8f) },
                 new EnemyDef { id="knight", name="Hell Knight", hp=2600, speed=2.2f, damage=70, attackInterval=1.3f, range=1.6f, aggro=9, armor=.35f, elite=true, xp=200, gold=60, scrap=40, embers=1, color=C(.2f,.16f,.22f), size=new Vector3(1.3f,3.4f,1.3f) },
-                new EnemyDef { id="butcher", name="The Butcher", hp=18000, speed=2.0f, damage=90, attackInterval=1.6f, range=2.2f, aggro=10, armor=.3f, boss=true, xp=1500, gold=400, scrap=300, embers=10, color=C(.9f,.55f,.48f), size=new Vector3(3.4f,5f,3f) },
+                new EnemyDef { id="butcher", name="The Butcher", hp=16000, speed=1.7f, damage=90, attackInterval=1.6f, range=2.2f, aggro=10, armor=.3f, boss=true, xp=1500, gold=400, scrap=300, embers=10, color=C(.9f,.55f,.48f), size=new Vector3(3.4f,5f,3f) },
+                // Demon lane champions: one per lane, they respawn at the gate and lead the push.
+                new EnemyDef { id="gorehorn", name="Gorehorn", hp=2400, speed=2.6f, damage=55, attackInterval=1.2f, range=1.8f, aggro=10, armor=.3f, champion=true, ability="slam", abilityCd=7, abilityDmg=140, abilityRadius=4.5f, xp=260, gold=120, scrap=60, embers=1, color=C(.75f,.18f,.12f), size=new Vector3(1.6f,3.2f,1.6f) },
+                new EnemyDef { id="cinderwitch", name="The Cinder Witch", hp=1600, speed=2.4f, damage=38, attackInterval=1.3f, range=9, aggro=13, ranged=true, armor=.15f, champion=true, ability="fireball", abilityCd=6, abilityDmg=120, abilityRadius=3.5f, xp=260, gold=120, scrap=60, embers=1, color=C(1f,.45f,.1f), size=new Vector3(1.1f,2.8f,1.1f) },
+                new EnemyDef { id="bloatlord", name="The Bloat Lord", hp=3200, speed=2.0f, damage=45, attackInterval=1.5f, range=1.8f, aggro=9, armor=.2f, champion=true, ability="summon", abilityCd=10, abilityDmg=0, abilityRadius=3, xp=260, gold=120, scrap=60, embers=1, color=C(.5f,.62f,.3f), size=new Vector3(2.2f,2.6f,2.2f) },
             };
+
+            // Levels: every one ends with a boss. It cocoons at the gate, hatches, and marches down a lane.
+            missions = new List<MissionDef>
+            {
+                new MissionDef { name="1-1  ASHFORD CROSSROADS", bossId="butcher", cocoonTime=210, countMult=1f, bossHpMult=1f,
+                    brief="The thing with the meat hook is growing inside a cocoon at the hell gate. When it hatches it will walk one of the three roads to the Enclave." },
+                new MissionDef { name="1-2  THE MEAT MARKET", bossId="butcher", cocoonTime=180, countMult=1.2f, hpPerWave=0.03f, bossHpMult=1.3f,
+                    brief="He came back. Bigger, hungrier, and the horde is thicker than ever. Less time to get strong." },
+            };
+
+            // Nonstop waves (every waveInterval seconds, split across the three lanes). Wave 1 is ~40 demons;
+            // by wave 10 (about 4.5 minutes in) it's ~105 every 26 seconds, by wave 20 ~170, by wave 27 ~220.
+            waveGen = new List<WaveGenEntry>
+            {
+                new WaveGenEntry { enemyId="damned",    fromWave=1,  baseCount=30, perWave=3.5f, maxCount=140 },
+                new WaveGenEntry { enemyId="possessed", fromWave=1,  baseCount=6,  perWave=1.3f, maxCount=45 },
+                new WaveGenEntry { enemyId="imp",       fromWave=2,  baseCount=3,  perWave=0.8f, maxCount=28 },
+                new WaveGenEntry { enemyId="hound",     fromWave=5,  baseCount=3,  perWave=0.6f, maxCount=20 },
+                new WaveGenEntry { enemyId="brute",     fromWave=7,  baseCount=1,  perWave=0.25f, maxCount=8 },
+                new WaveGenEntry { enemyId="siege",     fromWave=10, baseCount=1,  perWave=0.2f, maxCount=6 },
+                new WaveGenEntry { enemyId="knight",    fromWave=9,  baseCount=0.6f, perWave=0.1f, maxCount=4 },
+            };
+
+            // Allied champions hold the lanes (L, mid, 7); demon champions push them.
+            champions = new List<ChampionDef>
+            {
+                new ChampionDef { id="father", name="Father Ash", title="Exorcist", hp=850, hpPerLevel=85, damage=17, dmgPerLevel=2.6f, range=8, attackInterval=1.1f, speed=4f, armor=.15f, ability="smite", abilityCd=8, abilityDmg=90, abilityRadius=4.5f, color=C(.85f,.85f,.8f) },
+                new ChampionDef { id="bigdee", name="Big Dee", title="Bruiser", hp=1300, hpPerLevel=125, damage=23, dmgPerLevel=3.4f, range=2f, attackInterval=1f, speed=4.2f, armor=.3f, ability="slam", abilityCd=8, abilityDmg=95, abilityRadius=4.5f, color=C(.3f,.45f,.85f) },
+                new ChampionDef { id="unitzero", name="Unit Zero", title="Railgunner", hp=800, hpPerLevel=80, damage=26, dmgPerLevel=3.8f, range=13, attackInterval=1.4f, speed=4f, armor=.2f, ability="rail", abilityCd=7, abilityDmg=130, abilityRadius=1.2f, color=C(.5f,.8f,.75f) },
+            };
+            demonChampions = new List<string> { "gorehorn", "bloatlord", "cinderwitch" };
 
             // Mission 1-B: The Butcher. Shorter; the boss arrives in the last wave with an escort.
             bossWaves = new List<WaveDef>();
@@ -276,12 +381,18 @@ namespace TDFH
                 new ItemDef { id="jerry", name="Jerry Can Armor", cost=800, hp=350, desc="+350 max HP" },
                 new ItemDef { id="belt", name="Grenadier's Belt", cost=900, haste=25, abilityPower=.2f, desc="-20% cooldowns, +20% ability dmg" },
                 new ItemDef { id="saint", name="Saint's Bullet", cost=1400, ad=35, pierce=.4f, desc="+35 AD, ignore 40% armor" },
+                new ItemDef { id="slug", name="Hellforged Slug", cost=2200, ad=60, attackSpeed=.2f, desc="+60 AD, +20% atk speed. Boss killer." },
+                new ItemDef { id="censer", name="Exorcist's Censer", cost=2000, abilityPower=.5f, haste=25, hp=250, desc="+50% ability dmg, -20% cooldowns, +250 HP" },
             };
 
+            // Square map seen from above: the hell gate is the top-left corner, the Enclave Core the bottom-right.
+            // The L lane runs down the left edge and along the bottom; the 7 lane along the top and down the right edge;
+            // the mid lane cuts the diagonal.
             lanes = new List<LaneDef>
             {
-                new LaneDef { points = new[] { new Vector3(58,0,26), new Vector3(40,0,26), new Vector3(24,0,14), new Vector3(6,0,20), new Vector3(-14,0,22), new Vector3(-32,0,10), new Vector3(-50,0,2) } },
-                new LaneDef { points = new[] { new Vector3(58,0,-26), new Vector3(40,0,-26), new Vector3(24,0,-14), new Vector3(6,0,-20), new Vector3(-14,0,-22), new Vector3(-32,0,-10), new Vector3(-50,0,-2) } },
+                new LaneDef { name="L LANE", points = new[] { new Vector3(-47,0,41), new Vector3(-48,0,12), new Vector3(-47,0,-18), new Vector3(-46,0,-46), new Vector3(-18,0,-47), new Vector3(12,0,-48), new Vector3(41,0,-47) } },
+                new LaneDef { name="MID LANE", points = new[] { new Vector3(-42,0,42), new Vector3(-26,0,24), new Vector3(-8,0,8), new Vector3(8,0,-8), new Vector3(24,0,-26), new Vector3(41,0,-41) } },
+                new LaneDef { name="7 LANE", points = new[] { new Vector3(-41,0,47), new Vector3(-12,0,48), new Vector3(18,0,47), new Vector3(46,0,46), new Vector3(47,0,18), new Vector3(48,0,-12), new Vector3(47,0,-41) } },
             };
         }
     }

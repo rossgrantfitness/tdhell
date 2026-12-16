@@ -80,20 +80,33 @@ namespace TDFH
             // Play honestly: spend only the Scrap and Gold the run actually earned, a little at a time, like a player would.
             spendT -= Time.unscaledDeltaTime;
             if (built && gm.InMatch && spendT <= 0) { spendT = 1.5f; Spend(gm); }
-            if (gm.wave != lastWave) { lastWave = gm.wave; Debug.Log($"[AUTOTEST] wave {gm.wave} start: placed {placed} upgrades {upgrades} items {gm.Hero.items.Count} scrap {gm.Scrap} gold {gm.Gold}"); }
-            // Play the hero like a person would: attack-move onto the boss, else the demon closest to the Core, else hold a lane.
+            if (gm.wave != lastWave) { lastWave = gm.wave; Debug.Log($"[AUTOTEST] wave {gm.wave} at {gm.matchTime:0}s: Lv{gm.Hero.level} placed {placed} upgrades {upgrades} repairs {repairs} items {gm.Hero.items.Count} scrap {gm.Scrap} gold {gm.Gold} alive {Enemy.All.Count} towers {TowersUp(gm)}/9"); }
+            // Skill points: ultimate first, then the hero's main damage ability, like a player would.
+            if (gm.Hero != null && gm.Hero.skillPoints > 0)
+            {
+                int[] order = gm.Hero is Vex ? new[] { 3, 0, 1, 2 } : new[] { 3, 2, 1, 0 };
+                foreach (int a in order) if (gm.Hero.RankUp(a)) break;
+            }
+            // Play the hero like a person would: farm the lanes in front of the towers, defend the Core when it's threatened,
+            // and take on the boss once strong enough (or when it gets too close to the Core).
             orderT -= Time.unscaledDeltaTime;
             if (gm.InMatch && gm.Hero != null && !gm.Hero.Dead && !gm.Hero.Stunned && orderT <= 0)
             {
                 orderT = 0.7f;
                 Vector3 goal;
-                if (gm.Boss != null && gm.Boss.Alive) goal = gm.Boss.Pos + (gm.Core.Pos - gm.Boss.Pos).normalized * 8f;
+                var core = gm.Core.Pos;
+                Enemy threat = null; float best = float.MaxValue;
+                foreach (var e in Enemy.All) { float d = Geo.FlatSqr(e.Pos, core); if (d < best) { best = d; threat = e; } }
+                bool bossUp = gm.Boss != null && gm.Boss.Alive;
+                if (gm.Hero.hp < gm.Hero.maxHp * 0.25f && !(bossUp && Geo.FlatDist(gm.Boss.Pos, core) < 25f)) goal = gm.HeroSpawn; // fall back and heal
+                else if (bossUp && (gm.Hero.level >= 10 || Geo.FlatDist(gm.Boss.Pos, core) < 45f))
+                    goal = gm.Boss.Pos + (core - gm.Boss.Pos).normalized * 8f;
+                else if (threat != null && Mathf.Sqrt(best) < 28f) goal = threat.Pos + (core - threat.Pos).normalized * 4f;
                 else
                 {
-                    Enemy threat = null; float best = float.MaxValue;
-                    foreach (var e in Enemy.All) { float d = Geo.FlatSqr(e.Pos, gm.Core.Pos); if (d < best) { best = d; threat = e; } }
-                    if (threat != null) goal = threat.Pos + (gm.Core.Pos - threat.Pos).normalized * 4f;
-                    else { var pts = gm.Lanes[(int)(t / 30) % gm.Lanes.Length]; goal = pts[pts.Length / 2]; }
+                    // Farm the lane in front of its furthest standing tower, rotating through the lanes.
+                    int lane = (int)(gm.matchTime / 35f) % gm.Lanes.Length;
+                    goal = lane < gm.Champions.Count ? gm.Champions[lane].HoldPoint : gm.Lanes[lane][gm.Lanes[lane].Length / 2];
                 }
                 gm.Hero.Order(goal);
             }
@@ -106,6 +119,7 @@ namespace TDFH
                     for (int k = 0; k < 4; k++)
                     {
                         int a = (nextCast + k) % 4; // round-robin so every ability gets used, not just Q
+                        if (gm.Hero.rank[a] == 0) continue;
                         if (gm.Hero.TryCast(a, e.Pos)) { casts[a]++; nextCast = a + 1; break; }
                     }
             }
@@ -124,7 +138,8 @@ namespace TDFH
             if (!gm.InMatch && gm.phase != Phase.Briefing || t > 600)
             {
                 Shot("end");
-                Debug.Log($"[AUTOTEST] DONE hero={gm.Hero.DisplayName} mission={gm.mission} result={gm.phase} wave={gm.wave} kills={gm.kills} level={gm.Hero.level} bossSlain={gm.bossSlain} casts={string.Join("/", casts)} avgFps={(fpsN > 0 ? fpsAcc / fpsN : 0):0} minFps={minFps:0} coreLowest={Mathf.Max(0, coreMin):0}/{gm.Core.maxHp:0} heroDeaths={heroDeaths} killsHero/Tower/Squad={gm.heroKills}/{gm.towerKills}/{gm.squadKills} closestToCore={closest:0.0}m time={gm.matchTime / 60:0.0}min modifier={gm.modifier.name}");
+                string bossLeft = gm.Boss != null && !gm.bossSlain ? $"{gm.Boss.hp / gm.Boss.maxHp * 100:0}%" : gm.bossSlain ? "dead" : "unhatched";
+                Debug.Log($"[AUTOTEST] DONE hero={gm.Hero.DisplayName} mission={gm.mission} result={gm.phase} wave={gm.wave} kills={gm.kills} level={gm.Hero.level} levelAtHatch={gm.levelAtHatch} boss={bossLeft} towersUp={TowersUp(gm)}/9 maxAlive={maxAlive} casts={string.Join("/", casts)} avgFps={(fpsN > 0 ? fpsAcc / fpsN : 0):0} minFps={minFps:0} coreLowest={Mathf.Max(0, coreMin):0}/{gm.Core.maxHp:0} heroDeaths={heroDeaths} killsHero/Tower/Squad/Champ={gm.heroKills}/{gm.towerKills}/{gm.squadKills}/{gm.champKills} closestToCore={closest:0.0}m time={gm.matchTime / 60:0.0}min modifier={gm.modifier.name}");
                 Application.Quit();
                 enabled = false;
             }
@@ -136,8 +151,24 @@ namespace TDFH
         float spendT, orderT;
         int placed, placedSide, placedRoad, upgrades, lastWave = -1;
 
+        int repairs, maxAlive;
+        static int TowersUp(GameManager gm)
+        {
+            int n = 0;
+            if (gm.TowerPads != null) foreach (var lane in gm.TowerPads) foreach (var p in lane) if (!p.Empty) n++;
+            return n;
+        }
+
         void Spend(GameManager gm)
         {
+            maxAlive = Mathf.Max(maxAlive, Enemy.All.Count);
+            // Keep the checkpoint towers standing: repair badly hurt ones, rebuild fallen ones when the money is there.
+            foreach (var towers in gm.TowerPads)
+                foreach (var pad in towers)
+                {
+                    if (!pad.Empty && pad.building.hp < pad.building.maxHp * 0.5f && gm.Scrap >= pad.building.RepairCost) { gm.TryRepair(pad.building); repairs++; return; }
+                    if (pad.Empty && gm.Scrap >= gm.Cfg.laneTowerRebuild + 150) { gm.TryRebuild(pad); repairs++; return; }
+                }
             // Shop: the priciest affordable item not owned yet, so the build is varied (not six pairs of boots).
             ItemDef want = null;
             foreach (var it in gm.Cfg.items) if (!gm.Hero.items.Contains(it) && gm.Hero.CanBuy(it) && (want == null || it.cost > want.cost)) want = it;

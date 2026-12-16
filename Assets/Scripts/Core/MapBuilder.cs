@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace TDFH
 {
-    /// <summary>Builds the downtown map: two lanes from hell gates to the enclave core, build pads, lane towers, ruins.</summary>
+    /// <summary>Builds the square map: three lanes (L, mid, 7) from the hell gate corner to the Enclave Core corner, checkpoint towers, build pads, ruins.</summary>
     public static class MapBuilder
     {
         // Comic palette: light, warm ground and cool asphalt so dark, saturated demons pop against it.
@@ -45,14 +45,14 @@ namespace TDFH
             Environment(gm);
 
             // Ground (kept separate from the merged statics so it never shadows itself), plus scuffed patches for texture.
-            Prim.Make(PrimitiveType.Cube, map, new Vector3(0, -0.5f, 0), new Vector3(170, 1, 120), Ground, false, false).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Prim.Make(PrimitiveType.Cube, map, new Vector3(0, -0.5f, 0), new Vector3(150, 1, 150), Ground, false, false).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             {
                 var prng = new System.Random(99);
                 float PR(float a, float b) => a + (float)prng.NextDouble() * (b - a);
                 Color[] patch = { new Color(.47f, .37f, .3f), new Color(.6f, .52f, .38f), new Color(.5f, .48f, .34f), new Color(.42f, .3f, .26f) };
                 for (int i = 0; i < 90; i++)
                 {
-                    var p = new Vector3(PR(-82, 82), 0.001f + (i % 8) * 0.0018f, PR(-57, 57));
+                    var p = new Vector3(PR(-66, 66), 0.001f + (i % 8) * 0.0018f, PR(-66, 66));
                     float s = PR(3, 11);
                     var g = Prim.Make(PrimitiveType.Cylinder, root, p, new Vector3(s, 0.00001f, s * PR(.5f, 1f)), patch[prng.Next(patch.Length)], false, false); // paper-thin: no side faces for the ink pass to outline
                     g.transform.rotation = Quaternion.Euler(0, PR(0, 180), 0);
@@ -82,27 +82,36 @@ namespace TDFH
                 }
                 for (int i = 1; i < pts.Length - 1; i++)
                     Prim.Make(PrimitiveType.Cylinder, root, pts[i] + Vector3.up * 0.012f, new Vector3(6.5f, 0.01f, 6.5f), Road, false, false);
-                HellGate(root, pts[0], Geo.Flat(pts[1] - pts[0]).normalized);
             }
+            // One big hell gate in the corner, facing the map, all three lanes pour out of it.
+            HellGate(root, cfg.gatePos, Geo.Flat(-cfg.gatePos).normalized, 1.7f);
 
             // Core
             var coreDef = cfg.Building("core");
             gm.Core = Building.Create(coreDef, cfg.corePos, null, gm.transform);
 
-            // Lane towers (pre-built, upgradable, not movable)
+            // Checkpoint towers: three per lane (outer, inner, base), pre-built, upgradable, repairable, rebuildable.
             var tdef = cfg.Building("lanetower");
+            gm.TowerPads = new Pad[gm.Lanes.Length][];
+            float[] fracs = { 0.36f, 0.6f, 0.83f };
             for (int l = 0; l < gm.Lanes.Length; l++)
             {
                 var pts = gm.Lanes[l];
                 float L = Length(pts);
-                foreach (float f in new[] { 0.5f, 0.78f })
+                gm.TowerPads[l] = new Pad[fracs.Length];
+                for (int k = 0; k < fracs.Length; k++)
                 {
-                    var p = PointAt(pts, L * f, out var dir);
+                    var p = PointAt(pts, L * fracs[k], out var dir);
                     var perp = new Vector3(-dir.z, 0, dir.x);
-                    float side = Mathf.Sign(Vector3.Dot(perp, new Vector3(0, 0, pts[0].z)));
+                    // Edge lanes put their towers on the inside of the square; the mid lane alternates sides.
+                    float side = Mathf.Sign(Vector3.Dot(perp, -Geo.Flat(p)));
+                    if (Geo.Flat(p).magnitude < 30f || Mathf.Abs(Vector3.Dot(perp, Geo.Flat(p).normalized)) < 0.3f) side = k % 2 == 0 ? 1 : -1;
                     var pos = p + perp * side * 5.5f;
                     var pad = AddPad(gm, root, pos, false, l);
                     pad.fixedPad = true;
+                    pad.towerIndex = k;
+                    pad.laneS = L * fracs[k];
+                    gm.TowerPads[l][k] = pad;
                     Building.Create(tdef, pos, pad, gm.transform);
                 }
             }
@@ -130,10 +139,11 @@ namespace TDFH
         static void TryPad(GameManager gm, Transform root, Vector3 p, bool lanePad, int lane)
         {
             foreach (var o in gm.Pads) if (Geo.FlatDist(o.pos, p) < (lanePad || o.lanePad ? 4.5f : 3.4f)) return;
-            if (Geo.FlatDist(p, gm.Cfg.corePos) < 8f) return;
+            if (Geo.FlatDist(p, gm.Cfg.corePos) < 9f) return;
             if (!lanePad)
                 foreach (var pts in gm.Lanes) if (Geo.DistToPolyline(p, pts) < 4.6f) return;
-            if (Mathf.Abs(p.x) > 74 || Mathf.Abs(p.z) > 50) return;
+            if (Mathf.Abs(p.x) > gm.Cfg.mapHalf - 2 || Mathf.Abs(p.z) > gm.Cfg.mapHalf - 2) return;
+            if (Geo.FlatDist(p, gm.Cfg.gatePos) < 16f) return;
             AddPad(gm, root, p, lanePad, lane);
         }
 
@@ -161,12 +171,13 @@ namespace TDFH
             }
         }
 
-        static void HellGate(Transform root, Vector3 p, Vector3 dir)
+        static void HellGate(Transform root, Vector3 p, Vector3 dir, float scale = 1f)
         {
             var g = new GameObject("Hell Gate").transform;
             g.SetParent(root, false);
             g.position = p;
             g.rotation = Quaternion.LookRotation(dir);
+            g.localScale = Vector3.one * scale;
             var stone = new Color(.36f, .14f, .13f);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(-4f, 4f, -1), new Vector3(1.6f, 8f, 1.6f), stone);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(4f, 4f, -1), new Vector3(1.6f, 8f, 1.6f), stone);
@@ -190,12 +201,12 @@ namespace TDFH
             int tries = 0;
             while (placed.Count < 70 && tries++ < 2000)
             {
-                var p = new Vector3(R(-80, 80), 0, R(-55, 55));
+                var p = new Vector3(R(-62, 62), 0, R(-62, 62));
                 bool bad = false;
                 foreach (var pts in gm.Lanes) if (Geo.DistToPolyline(p, pts) < 10f) { bad = true; break; }
                 if (bad) continue;
                 foreach (var pad in gm.Pads) if (Geo.FlatDist(pad.pos, p) < 6f) { bad = true; break; }
-                if (bad || Geo.FlatDist(p, gm.Cfg.corePos) < 14f) continue;
+                if (bad || Geo.FlatDist(p, gm.Cfg.corePos) < 14f || Geo.FlatDist(p, gm.Cfg.gatePos) < 16f) continue;
                 foreach (var q in placed) if (Geo.FlatDist(p, q) < 7f) { bad = true; break; }
                 if (bad) continue;
                 placed.Add(p);
@@ -240,7 +251,7 @@ namespace TDFH
             // Wrecked cars scattered near (not on) the roads
             for (int i = 0; i < 26; i++)
             {
-                var p = new Vector3(R(-70, 70), 0, R(-48, 48));
+                var p = new Vector3(R(-56, 56), 0, R(-56, 56));
                 bool bad = false;
                 foreach (var pts in gm.Lanes) { float dd = Geo.DistToPolyline(p, pts); if (dd < 4.5f || dd > 9f) bad = true; else { bad = false; break; } }
                 foreach (var pad in gm.Pads) if (Geo.FlatDist(pad.pos, p) < 3.5f) bad = true;
@@ -324,7 +335,7 @@ namespace TDFH
             main.maxParticles = 700;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var em = ps.emission; em.rateOverTime = 90;
-            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(160, 1, 110);
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(130, 1, 130);
             var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
             vel.x = new ParticleSystem.MinMaxCurve(0.5f, 1.5f); vel.y = new ParticleSystem.MinMaxCurve(1f, 2.5f); vel.z = new ParticleSystem.MinMaxCurve(-0.5f, 0.5f);
             var r = ps.GetComponent<ParticleSystemRenderer>();

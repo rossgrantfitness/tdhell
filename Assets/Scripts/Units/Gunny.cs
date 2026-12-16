@@ -19,7 +19,7 @@ namespace TDFH
         public override float WeaponRange => (weapon == 0 ? 6.5f : weapon == 1 ? 11f : 9f) + RangeBonus;
         protected override float WeaponInterval => (weapon == 0 ? 0.85f : weapon == 1 ? 0.5f : 0.11f) / AttackSpeed;
         protected override float MoveMult => weapon == 2 ? 0.8f : 1f;
-        float WeaponDmg => AD * (weapon == 0 ? 1.1f : weapon == 1 ? 1f : 0.38f) * (1f + 0.06f * (rank[0] - 1));
+        float WeaponDmg => AD * (weapon == 0 ? 1.1f : weapon == 1 ? 1f : 0.38f) * (1f + 0.1f * rank[0]); // +10% per Weapon Swap rank
         public override string StatusLine => $"{WeaponNames[weapon]} · " + base.StatusLine;
 
         public override float TurretRateBonus(Building b) =>
@@ -81,9 +81,9 @@ namespace TDFH
                 {
                     var p = Pos + Vector3.ClampMagnitude(to, 4f);
                     var b = Building.Create(GameManager.I.Cfg.Building("fieldturret"), p, null, GameManager.I.transform);
-                    b.temporary = true; b.lifetime = 12f + 3f * rank[1];
-                    b.damageMult = (1f + 0.3f * (rank[1] - 1)) * AP;
-                    b.maxHp = b.hp = 200 + 60 * rank[1];
+                    b.temporary = true; b.lifetime = 10f + 3f * rank[1];
+                    b.damageMult = (0.75f + 0.35f * rank[1]) * AP;
+                    b.maxHp = b.hp = 150 + 110 * rank[1];
                     Fx.Ring(p, 2f, new Color(1f, .8f, .2f), 0.3f);
                     Sfx.Play(Sfx.I.build, 0.6f);
                     return true;
@@ -91,14 +91,14 @@ namespace TDFH
                 case 2: // Frag Out
                 {
                     var p = Pos + Vector3.ClampMagnitude(to, 10f);
-                    float dmg = (60f + 35f * rank[2]) * AP + 0.5f * AD;
+                    float dmg = (40f + 55f * rank[2]) * AP + 0.6f * AD;
                     GameManager.I.Proj.Fire(Muzzle, null, p, 18f, 2.5f, dmg, 4f, Team.Player, this, new Color(.4f, .5f, .3f), 0.3f, 0, 3.5f, 0.4f);
                     return true;
                 }
                 default: // Danger Close
                 {
                     var p = Pos + Vector3.ClampMagnitude(to, 16f);
-                    int shells = 8 + 4 * (rank[3] - 1);
+                    int shells = 8 + 5 * (rank[3] - 1);
                     for (int i = 0; i < shells; i++)
                     {
                         var r = Random.insideUnitCircle * 7f;
@@ -120,7 +120,7 @@ namespace TDFH
                 s.t -= dt;
                 if (s.t <= 0)
                 {
-                    float dmg = (90f + 60f * rank[3]) * AP + 0.6f * AD;
+                    float dmg = (80f + 100f * rank[3]) * AP + 0.6f * AD;
                     GameManager.I.Proj.Fire(s.p + new Vector3(3, 35, 3), null, s.p, 60f, 0, dmg, 3.2f, Team.Player, this, new Color(1f, .6f, .2f), 0.5f, 0.3f, 1.5f, 0.3f);
                     strikes.RemoveAt(i);
                 }

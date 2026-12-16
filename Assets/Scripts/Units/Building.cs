@@ -7,6 +7,8 @@ namespace TDFH
     {
         public Vector3 pos;
         public bool lanePad, fixedPad;
+        public int towerIndex = -1;   // checkpoint tower: 0 outer, 1 inner, 2 base
+        public float laneS;           // distance along its lane from the gate
         public int lane;
         public Building building;
         public Renderer visual;
@@ -34,7 +36,10 @@ namespace TDFH
         public float Damage => def.damage * Mathf.Pow(def.upgradeMult, tier) * damageMult * GameManager.I.TurretDmgMult;
         public float Range => def.range * (1f + 0.1f * tier);
         public int UpgradeCost => Mathf.RoundToInt(Mathf.Max(def.cost, 80) * 0.8f * (tier + 1));
-        public bool CanUpgrade => def.kind != BuildKind.Core && !temporary && tier < 2;
+        public int MaxTier => def.kind == BuildKind.LaneTower ? 3 : 2;
+        public bool CanUpgrade => def.kind != BuildKind.Core && !temporary && tier < MaxTier;
+        public int RepairCost => Mathf.CeilToInt((maxHp - hp) * GameManager.I.Cfg.laneTowerRepairPerHp);
+        public bool CanRepair => def.kind == BuildKind.LaneTower && hp < maxHp - 1f;
 
         public static Building Create(TurretDef def, Vector3 pos, Pad pad, Transform parent)
         {
@@ -164,6 +169,18 @@ namespace TDFH
             Fx.Ring(Pos, 3f, new Color(1f, .8f, .3f), 0.4f);
         }
 
+        /// <summary>Stats after the next upgrade, for the HUD's before/after numbers.</summary>
+        public float NextDamage => def.damage * Mathf.Pow(def.upgradeMult, tier + 1) * damageMult * GameManager.I.TurretDmgMult;
+        public float NextRange => def.range * (1f + 0.1f * (tier + 1));
+        public float NextMaxHp => def.hp * Mathf.Pow(def.upgradeMult, tier + 1);
+
+        public void Repair()
+        {
+            hp = maxHp;
+            Fx.Ring(Pos, 3f, new Color(.4f, 1f, .5f), 0.4f);
+            Fx.Burst(Pos + Vector3.up * 2f, 1.5f, new Color(.5f, 1f, .6f), 0.3f);
+        }
+
         public void Tick(float dt)
         {
             if (hitFlash > 0) hitFlash -= dt;
@@ -275,6 +292,12 @@ namespace TDFH
         protected override void Die(Unit killer)
         {
             if (isCore) { GameManager.I.OnCoreDestroyed(); return; }
+            if (pad != null && pad.towerIndex >= 0)
+            {
+                string[] which = { "OUTER", "INNER", "BASE" };
+                GameManager.I.Announce($"{GameManager.I.LaneName(pad.lane)} {which[pad.towerIndex]} TOWER DESTROYED", 3f);
+                Juice.Kick(0.6f, 0.08f);
+            }
             Fx.Burst(Pos + Vector3.up, 2.5f, new Color(1f, .45f, .1f), 0.5f);
             Juice.Kick(0.3f);
             Fx.Gibs(Pos + Vector3.up, def.color, 8, 9f, 0.4f);

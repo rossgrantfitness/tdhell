@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 namespace TDFH
 {
     /// <summary>
-    /// Shared hero logic: movement, auto-attack targeting, leveling 1-100, items, input (mouse + gamepad), death/respawn,
+    /// Shared hero logic: movement, auto-attack targeting, leveling 1-18 with skill points, items, input (mouse + gamepad), death/respawn,
     /// and crowd control from bosses. Each hero subclass supplies its visuals, basic attack and Q/W/E/R kit.
     /// </summary>
     public abstract class Hero : Unit
@@ -13,9 +13,12 @@ namespace TDFH
         public static Hero I;
         public HeroDef def;
 
+        public const int MaxLevel = 18;
         public int level = 1;
         public float xp;
-        public readonly int[] rank = { 1, 1, 1, 0 };
+        /// <summary>Unspent skill points: one per level, spent on an ability rank (Ctrl + ability key, or the + on the HUD).</summary>
+        public int skillPoints = 1;
+        public readonly int[] rank = { 0, 0, 0, 0 };
         public readonly float[] cd = new float[4];
         public bool ascended;
         public readonly List<ItemDef> items = new List<ItemDef>();
@@ -65,7 +68,20 @@ namespace TDFH
         /// <summary>True while the kit owns movement (dashes).</summary>
         protected virtual bool KitBusy => false;
 
-        public float XpToNext => def.xpBase + def.xpGrowth * level;
+        public float XpToNext => def.xpBase + def.xpGrowth * (level - 1);
+        public static int MaxRank(int a) => a == 3 ? 3 : 5;
+        /// <summary>Hero level needed for rank r (1-based) of ability a: basics at 1/3/5/7/9, the ultimate at 6/11/16.</summary>
+        public static int LevelFor(int a, int r) => a == 3 ? (r == 1 ? 6 : r == 2 ? 11 : 16) : 2 * r - 1;
+        public bool CanRankUp(int a) => skillPoints > 0 && rank[a] < MaxRank(a) && level >= LevelFor(a, rank[a] + 1);
+        /// <summary>Cooldown at the current rank: each basic rank past the first takes 6% off, each ultimate rank 15%.</summary>
+        public float CdTotal(int a) => CdMax[a] * CdMult * (1f - (a == 3 ? 0.15f : 0.06f) * Mathf.Max(0, rank[a] - 1));
+
+        public static Vector3 ClampMap(Vector3 p)
+        {
+            float h = GameManager.MapHalf;
+            p.x = Mathf.Clamp(p.x, -h, h); p.z = Mathf.Clamp(p.z, -h, h); p.y = 0;
+            return p;
+        }
         public bool Stunned => stunT > 0;
 
         public static Hero Create(int kind, GameConfig cfg, Vector3 pos, Transform parent)
@@ -100,14 +116,18 @@ namespace TDFH
             float hpFrac = maxHp > 0 ? hp / maxHp : 1;
             float iad = 0, ias = 0, imv = 0, iar = 0, ihp = 0, irg = 0, iha = 0, iap = 0, irn = 0, ipi = 0;
             foreach (var it in items) { iad += it.ad; ias += it.attackSpeed; imv += it.move; iar += it.armor; ihp += it.hp; irg += it.regen; iha += it.haste; iap += it.abilityPower; irn += it.range; ipi += it.pierce; }
-            maxHp = def.baseHp + def.hpPerLevel * (level - 1) + ihp;
-            AD = (def.baseAd + def.adPerLevel * (level - 1) + iad) * (ascended ? 1.5f : 1f) * GameManager.I.HeroDmgMult;
-            AttackSpeed = 1f + ias + level * 0.004f;
-            MoveSpeed = (def.moveSpeed + imv) * MoveMult;
-            armor = Mathf.Min(0.75f, def.armor + iar);
-            Regen = def.regen + irg + level * 0.1f;
-            CdMult = 100f / (100f + iha) * (ascended ? 0.7f : 1f);
-            AP = 1f + iap;
+            // Every level is a real jump: big HP and damage gains, faster attacks, tougher skin, stronger abilities.
+            float L = level - 1;
+            maxHp = def.baseHp + def.hpPerLevel * L + ihp;
+            AD = (def.baseAd + def.adPerLevel * L + iad) * (ascended ? 1.3f : 1f) * GameManager.I.HeroDmgMult;
+            AttackSpeed = 1f + ias + 0.03f * L;
+            MoveSpeed = (def.moveSpeed + imv + 0.05f * L) * MoveMult;
+            armor = Mathf.Min(0.75f, def.armor + iar + 0.012f * L);
+            Regen = def.regen + irg + 0.6f * L;
+            CdMult = 100f / (100f + iha) * (ascended ? 0.8f : 1f);
+            AP = 1f + iap + 0.04f * L;
+            // The hero visibly grows with level (about +40% at 18).
+            if (body != null) body.localScale = Vector3.one * (1f + 0.024f * L);
             RangeBonus = irn;
             Pierce = ipi;
             if (hp > 0) hp = maxHp * hpFrac;
@@ -115,9 +135,9 @@ namespace TDFH
 
         public void AddXp(float amount)
         {
-            if (level >= 100) return;
+            if (level >= MaxLevel) return;
             xp += amount;
-            while (xp >= XpToNext && level < 100)
+            while (xp >= XpToNext && level < MaxLevel)
             {
                 xp -= XpToNext;
                 level++;
@@ -125,26 +145,51 @@ namespace TDFH
             }
         }
 
+        readonly List<Enemy> waveHits = new List<Enemy>();
+
         void OnLevelUp()
         {
-            if (level % 5 == 0)
-            {
-                if (level == 25 || level == 50 || level == 75) rank[3]++;
-                else
-                {
-                    // Rank up the lowest ability, preferring W, then E, then Q.
-                    int lo = Mathf.Min(rank[0], Mathf.Min(rank[1], rank[2]));
-                    int best = rank[1] == lo ? 1 : rank[2] == lo ? 2 : 0;
-                    rank[best] = Mathf.Min(rank[best] + 1, 8);
-                }
-            }
-            if (level == 100) { ascended = true; GameManager.I.Announce("ASCENDED!", 3f); Fx.Ring(Pos, 12f, new Color(1f, .9f, .4f), 1.2f); }
+            skillPoints++;
+            float oldHp = maxHp, oldAd = AD;
+            if (level == MaxLevel) ascended = true;
             Recalc();
-            Heal(maxHp * 0.1f);
-            Fx.Ring(Pos, 3f, new Color(.4f, .9f, 1f), 0.6f);
-            Fx.Burst(Pos + Vector3.up * 1.2f, 1.2f, new Color(.5f, .95f, 1f), 0.4f);
-            Sfx.Play(Sfx.I.levelUp, 0.6f, 0.15f);
-            if (level == 25) GameManager.I.Announce($"ULTIMATE UNLOCKED: {AbilityName(3)} (R)", 3f);
+            Heal(maxHp * 0.3f);
+            // Level-up shockwave: blasts back and hurts everything nearby, so every level lands as a power spike.
+            if (!Dead)
+            {
+                float r = 6.5f + 0.15f * level;
+                DemonGrid.Query(Pos, r, waveHits);
+                for (int i = 0; i < waveHits.Count; i++)
+                {
+                    var e = waveHits[i];
+                    e.Knock(Geo.Flat(e.Pos - Pos).normalized * 3f);
+                    e.TakeDamage(80f + 30f * level, this);
+                }
+                Fx.Ring(Pos, r, new Color(.45f, .95f, 1f), 0.7f);
+                Fx.Ring(Pos, r * 0.6f, new Color(1f, .9f, .4f), 0.5f);
+                Fx.Burst(Pos + Vector3.up * 1.2f, 2.5f, new Color(.5f, .95f, 1f), 0.5f);
+                Juice.Kick(0.3f, 0.06f);
+                CameraRig.I?.Shake(0.35f);
+                DamageNumbers.Word(Pos + Vector3.up * 3.6f, new Color(.45f, .95f, 1f), 46, $"LEVEL {level}!");
+                DamageNumbers.Word(Pos + Vector3.up * 2.4f, new Color(.7f, 1f, .7f), 24, $"+{maxHp - oldHp:0} HP  +{AD - oldAd:0} DMG");
+            }
+            Sfx.Play(Sfx.I.levelUp, 1f, 0.05f);
+            if (level == MaxLevel) { GameManager.I.Announce("LEVEL 18: ASCENDED!", 3f); Fx.Ring(Pos, 12f, new Color(1f, .9f, .4f), 1.2f); }
+            else if (level == 6 || level == 11 || level == 16) GameManager.I.Announce($"LEVEL {level}: ULTIMATE RANK READY (Ctrl + {KeyNames[3]})", 3f);
+            else GameManager.I.Announce($"LEVEL {level}: SKILL POINT (Ctrl + ability, or click +)", 2f);
+        }
+
+        /// <summary>Spends a skill point on ability a. Public so the HUD and the autotest bot can use it.</summary>
+        public bool RankUp(int a)
+        {
+            if (!CanRankUp(a)) return false;
+            rank[a]++;
+            skillPoints--;
+            Recalc();
+            Fx.Ring(Pos, 2.5f, new Color(1f, .8f, .3f), 0.4f);
+            DamageNumbers.Word(Pos + Vector3.up * 3f, new Color(1f, .8f, .3f), 30, $"{AbilityName(a).ToUpper()} {rank[a]}");
+            Sfx.Play(Sfx.I.build, 0.6f);
+            return true;
         }
 
         public bool CanBuy(ItemDef it) => items.Count < 6 && GameManager.I.Gold >= it.cost;
@@ -163,13 +208,13 @@ namespace TDFH
         public void Order(Vector3 p)
         {
             if (Dead || Stunned) return;
-            dest = new Vector3(Mathf.Clamp(p.x, -75, 75), 0, Mathf.Clamp(p.z, -48, 48));
+            dest = ClampMap(p);
             moving = true; attackMove = true; forcedTarget = null;
         }
 
         public void SetPosition(Vector3 p)
         {
-            p.x = Mathf.Clamp(p.x, -75, 75); p.z = Mathf.Clamp(p.z, -48, 48); p.y = 0;
+            p = ClampMap(p);
             transform.position = p; dest = p;
         }
 
@@ -246,19 +291,16 @@ namespace TDFH
                     var e = DemonGrid.Nearest(mp, 1.6f);
                     if (e != null) { forcedTarget = e; GameManager.I.ConsumeLeftClick = true; }
                 }
-                if (Inp.Down(Key.Q)) TryCast(0, mp);
-                if (Inp.Down(Key.E)) TryCast(1, mp);
-                if (Inp.Down(Key.F)) TryCast(2, mp);
-                if (Inp.Down(Key.R)) TryCast(3, mp);
+                if (Inp.Down(Key.Q)) KeyAbility(0, mp);
+                if (Inp.Down(Key.E)) KeyAbility(1, mp);
+                if (Inp.Down(Key.F)) KeyAbility(2, mp);
+                if (Inp.Down(Key.R)) KeyAbility(3, mp);
                 if (Inp.Pad != null && Inp.Pad.rightTrigger.isPressed)
                 {
                     var e = DemonGrid.Nearest(Pos, WeaponRange + 3f);
                     if (e != null) forcedTarget = e;
                 }
-                if (Inp.PadDown(p => p.buttonWest)) TryCast(0, PadAim(8));
-                if (Inp.PadDown(p => p.buttonNorth)) TryCast(1, PadAim(8));
-                if (Inp.PadDown(p => p.buttonEast)) TryCast(2, PadAim(9));
-                if (Inp.PadDown(p => p.rightShoulder)) TryCast(3, PadAim(12));
+                PadAbilities();
                 return;
             }
 
@@ -284,10 +326,10 @@ namespace TDFH
             }
             if (Inp.Down(Key.Escape)) attackMovePending = false;
 
-            if (Inp.Down(Key.Q)) TryCast(0, mp);
-            if (Inp.Down(Key.W)) TryCast(1, mp);
-            if (Inp.Down(Key.E)) TryCast(2, mp);
-            if (Inp.Down(Key.R)) TryCast(3, mp);
+            if (Inp.Down(Key.Q)) KeyAbility(0, mp);
+            if (Inp.Down(Key.W)) KeyAbility(1, mp);
+            if (Inp.Down(Key.E)) KeyAbility(2, mp);
+            if (Inp.Down(Key.R)) KeyAbility(3, mp);
 
             // Gamepad
             var stick = Inp.LStick;
@@ -306,10 +348,26 @@ namespace TDFH
                 var e = DemonGrid.Nearest(Pos, WeaponRange + 3f);
                 if (e != null) { forcedTarget = e; moving = false; }
             }
-            if (Inp.PadDown(p => p.buttonWest)) TryCast(0, PadAim(8));
-            if (Inp.PadDown(p => p.buttonNorth)) TryCast(1, PadAim(8));
-            if (Inp.PadDown(p => p.buttonEast)) TryCast(2, PadAim(9));
-            if (Inp.PadDown(p => p.rightShoulder)) TryCast(3, PadAim(12));
+            PadAbilities();
+        }
+
+        /// <summary>Ability key: casts it, or with Ctrl held spends a skill point on it.</summary>
+        void KeyAbility(int a, Vector3 mp)
+        {
+            if (Inp.Held(Key.LeftCtrl) || Inp.Held(Key.RightCtrl)) RankUp(a);
+            else TryCast(a, mp);
+        }
+
+        /// <summary>Gamepad X/Y/B/RB cast; with LB held they spend a skill point instead.</summary>
+        void PadAbilities()
+        {
+            var pad = Inp.Pad;
+            if (pad == null) return;
+            bool lb = pad.leftShoulder.isPressed;
+            if (Inp.PadDown(p => p.buttonWest)) { if (lb) RankUp(0); else TryCast(0, PadAim(8)); }
+            if (Inp.PadDown(p => p.buttonNorth)) { if (lb) RankUp(1); else TryCast(1, PadAim(8)); }
+            if (Inp.PadDown(p => p.buttonEast)) { if (lb) RankUp(2); else TryCast(2, PadAim(9)); }
+            if (Inp.PadDown(p => p.rightShoulder)) { if (lb) RankUp(3); else TryCast(3, PadAim(12)); }
         }
 
         protected Vector3 PadAim(float range)
@@ -322,9 +380,14 @@ namespace TDFH
         public bool TryCast(int a, Vector3 target)
         {
             if (Dead || Stunned || cd[a] > 0) return false;
-            if (a == 3 && rank[3] == 0) { GameManager.I.Announce($"{AbilityName(3)} unlocks at level 25", 1.5f); return false; }
+            if (rank[a] == 0)
+            {
+                GameManager.I.Announce(CanRankUp(a) ? $"{AbilityName(a)} is locked: spend a skill point (Ctrl + {KeyNames[a]})"
+                                                    : $"{AbilityName(a)} unlocks at level {LevelFor(a, 1)}", 1.5f);
+                return false;
+            }
             if (!Cast(a, target)) return false;
-            cd[a] = CdMax[a] * CdMult;
+            cd[a] = CdTotal(a);
             return true;
         }
 
@@ -394,7 +457,7 @@ namespace TDFH
             if (strafeDir != Vector3.zero)
             {
                 pos += strafeDir * MoveSpeed * (shootAt != null ? 0.85f : 1f) * dt;
-                pos.x = Mathf.Clamp(pos.x, -75, 75); pos.z = Mathf.Clamp(pos.z, -48, 48); pos.y = 0;
+                pos = ClampMap(pos);
                 transform.position = pos;
                 dest = pos;
                 bob += dt * 12f;
@@ -421,7 +484,7 @@ namespace TDFH
             if (m < 0.01f) return;
             dir /= m;
             pos += dir * Mathf.Min(m, MoveSpeed * dt);
-            pos.x = Mathf.Clamp(pos.x, -75, 75); pos.z = Mathf.Clamp(pos.z, -48, 48); pos.y = 0;
+            pos = ClampMap(pos);
             transform.position = pos;
             Face(dir, dt);
             bob += dt * 12f;
@@ -446,7 +509,7 @@ namespace TDFH
 
         void Respawn()
         {
-            var p = GameManager.I.Cfg.corePos + new Vector3(5, 0, 0);
+            var p = GameManager.I.HeroSpawn;
             transform.position = p; dest = p;
             hp = maxHp;
             body.gameObject.SetActive(true);

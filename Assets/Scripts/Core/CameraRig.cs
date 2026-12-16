@@ -6,7 +6,7 @@ namespace TDFH
     /// <summary>Isometric follow camera. Scroll / right stick Y to zoom, middle-drag / right stick X to rotate, hold Tab for the whole map.</summary>
     public class CameraRig : MonoBehaviour
     {
-        public float yaw = 70f, pitch = 52f, dist = 30f;
+        public float yaw = 0f, pitch = 54f, dist = 32f;
         public float minDist = 14f, maxDist = 46f;
         Vector3 focus;
         float shake;
@@ -33,9 +33,9 @@ namespace TDFH
             {
                 if (gm.Hero != null && !gm.Hero.Dead) target = gm.Hero.Pos;
                 else if (gm.Core != null) target = gm.Core.Pos;
-                if (gm.phase == Phase.Briefing) { target = new Vector3(0, 0, 0); d = 95f; p = 60f; }
+                if (gm.phase == Phase.Briefing) { target = new Vector3(0, 0, -6); d = 120f; p = 62f; }
             }
-            if (Inp.Held(Key.Tab) || Inp.PadHeld(g => g.leftStickButton)) { target = new Vector3(0, 0, 0); d = 105f; p = 65f; }
+            if (Inp.Held(Key.Tab) || Inp.PadHeld(g => g.leftStickButton)) { target = new Vector3(0, 0, -6); d = 125f; p = 66f; }
             if (gm != null && !gm.InMatch && gm.phase != Phase.Briefing && gm.Core != null) { target = gm.Core.Pos; d = 40f; }
 
             focus = Vector3.Lerp(focus, target, 1f - Mathf.Exp(-8f * dt));

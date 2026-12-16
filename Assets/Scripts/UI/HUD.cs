@@ -84,6 +84,7 @@ namespace TDFH
 
             TopBar(gm, vw);
             BossBar(gm, vw);
+            if (gm.InMatch) { if (!gm.buildMode) LanePanel(gm); if (!gm.shopOpen) Minimap(gm, vw); }
             HeroPanel(gm, vw);
             if (gm.buildMode) BuildPanel(gm);
             if (gm.shopOpen) Shop(gm, vw);
@@ -117,15 +118,24 @@ namespace TDFH
                 if (x < -50 || y < -50 || x > Screen.width / scale + 50 || y > VH + 50) return;
                 Bar(new Rect(x - w / 2, y, w, 6), u.hp / u.maxHp, c);
             }
+            void Name(Unit u, string text)
+            {
+                var sp = cam.WorldToScreenPoint(u.Pos + Vector3.up * u.barHeight);
+                if (sp.z < 0) return;
+                float x = sp.x / scale, y = (Screen.height - sp.y) / scale;
+                GUI.Label(new Rect(x - 100, y - 24, 200, 22), text, center);
+            }
             foreach (var e in Enemy.All)
             {
                 if (e.def.boss) continue; // has its own big bar at the top
+                if (e.def.champion) { Draw(e, new Color(1f, .35f, 0f), 100); Name(e, $"<size=15><b><color=#ff9050>{e.def.name}</color></b></size>"); continue; }
                 if (e.def.hp < 40) continue; // swarm fodder dies in a hit or two; bars would just be noise
                 if (e.hp < e.maxHp || e.def.elite) Draw(e, e.def.elite ? new Color(1f, .5f, 0f) : new Color(.85f, .15f, .1f), e.def.elite ? 90 : Mathf.Clamp(e.maxHp / 8f, 26, 60));
             }
             foreach (var u in Unit.Players)
             {
                 if (!u.Alive) continue;
+                if (u is Champion ch) { Draw(u, new Color(.35f, .65f, 1f), 80); Name(u, $"<size=15><b><color=#9cc8ff>{ch.def.name} {ch.level}</color></b></size>"); continue; }
                 if (u is Hero) Draw(u, new Color(.3f, .95f, .4f), 70);
                 else if (u.hp < u.maxHp || u is Building b && (b.isCore || b.def.kind == BuildKind.LaneTower)) Draw(u, new Color(.3f, .7f, 1f), u is Building bb && bb.isCore ? 140 : u is Squad ? 26 : 50);
             }
@@ -165,24 +175,113 @@ namespace TDFH
         }
 
         // ---------- top bar ----------
+        static string Clock(float s) { s = Mathf.Max(0, s); return $"{Mathf.FloorToInt(s / 60)}:{Mathf.FloorToInt(s % 60):00}"; }
+
         void TopBar(GameManager gm, float vw)
         {
-            var r = new Rect(vw / 2 - 520, 0, 1040, 64);
+            var r = new Rect(vw / 2 - 580, 0, 1160, 64);
             PanelRect(r);
             GUI.Label(new Rect(r.x + 20, 14, 200, 36), $"<color=#{Hex(new Color(.85f, .8f, .55f))}>SCRAP</color> <b>{gm.Scrap}</b>", label);
-            GUI.Label(new Rect(r.x + 200, 14, 200, 36), $"<color=#ffd040>GOLD</color> <b>{gm.Gold}</b>", label);
+            GUI.Label(new Rect(r.x + 190, 14, 200, 36), $"<color=#ffd040>GOLD</color> <b>{gm.Gold}</b>", label);
 
-            string phase = gm.phase == Phase.Prep ? (gm.wave == 0 ? "PREP" : "BREAK") : gm.phase == Phase.Defense ? (gm.wave == gm.TotalWaves ? "<color=#ff4422>HELLSTORM</color>" : "DEFENSE") : gm.phase.ToString().ToUpper();
-            string wave = $"WAVE {Mathf.Max(gm.wave, 0)}/{gm.TotalWaves}";
-            GUI.Label(new Rect(r.x + 390, 8, 260, 30), $"<b>{phase}</b>  {wave}", center);
-            if (gm.phase == Phase.Prep)
-                GUI.Label(new Rect(r.x + 390, 34, 260, 26), $"<color=#ffaa55>{gm.timer:0}s</color>  <size=15>(SPACE / Select: start now)</size>", center);
-            else if (gm.phase == Phase.Defense)
-                GUI.Label(new Rect(r.x + 390, 34, 260, 26), $"<size=17>Demons: {Enemy.All.Count}</size>", center);
+            string phase = gm.phase == Phase.Prep ? "PREP" : gm.phase == Phase.Defense ? $"WAVE {gm.wave}" : gm.phase.ToString().ToUpper();
+            GUI.Label(new Rect(r.x + 350, 6, 400, 30), $"<b>{phase}</b>  <size=17>Demons on the field: {Enemy.All.Count}</size>", center);
+            string sub;
+            if (gm.phase == Phase.Prep) sub = $"<color=#ffaa55>{gm.timer:0}s</color>  <size=15>(SPACE: start now for Gold)</size>";
+            else if (!gm.bossHatched) sub = $"<color=#ff6040><b>{gm.BossName.ToUpper()}</b> HATCHES IN {Clock(gm.bossTimer)}</color>" + (gm.bossRevealed ? $"  <color=#ffaa55>{gm.LaneName(gm.bossLane)}</color>" : "");
+            else if (gm.Boss != null && gm.Boss.Alive) sub = $"<color=#ff4422><b>{gm.BossName.ToUpper()}</b> IS ON THE {gm.LaneName(gm.bossLane)}</color>";
+            else sub = gm.bossSlain ? "<color=#ffd060>THE BOSS IS DEAD</color>" : "";
+            GUI.Label(new Rect(r.x + 350, 34, 400, 26), $"<size=17>{sub}</size>", center);
 
-            GUI.Label(new Rect(r.x + 680, 8, 120, 30), "CORE", label);
-            if (gm.Core != null) Bar(new Rect(r.x + 750, 16, 270, 18), gm.Core.hp / gm.Core.maxHp, new Color(.35f, .75f, 1f));
-            GUI.Label(new Rect(r.x + 680, 36, 340, 26), $"<size=15>{gm.modifier.name}  ·  F1 help  ·  P shop  ·  B build</size>", label);
+            GUI.Label(new Rect(r.x + 780, 8, 120, 30), "CORE", label);
+            if (gm.Core != null) Bar(new Rect(r.x + 850, 16, 290, 18), gm.Core.hp / gm.Core.maxHp, new Color(.35f, .75f, 1f));
+            GUI.Label(new Rect(r.x + 780, 36, 370, 26), $"<size=15>{gm.modifier.name} · F1 help · P shop · B build · T speed</size>", label);
+
+            // Game speed (fans hate waiting; 2x when you want it)
+            var sr = new Rect(r.xMax + 8, 6, 74, 52);
+            PanelRect(sr);
+            if (Btn(sr, GameManager.FastForward ? "<b>2x</b>\n<size=12>T</size>" : "<b>1x</b>\n<size=12>T</size>")) gm.ToggleSpeed();
+
+            // Wake the boss early for a bonus, if you feel ready.
+            if (gm.phase == Phase.Defense && !gm.bossHatched)
+            {
+                var pr = new Rect(vw / 2 - 190, 70, 380, 34);
+                PanelRect(pr);
+                if (Btn(pr, $"<size=15>Provoke {gm.BossName} now  <color=#ffd040>+{Mathf.RoundToInt(gm.bossTimer * 4)} Gold</color></size>")) gm.ProvokeBoss();
+            }
+        }
+
+        // ---------- lanes: champions, checkpoint towers, next wave ----------
+        void LanePanel(GameManager gm)
+        {
+            var r = new Rect(10, 74, 470, 210);
+            PanelRect(r);
+            GUI.Label(new Rect(r.x + 12, r.y + 6, 450, 28), "<b>LANES</b>  <size=14>ally champion · checkpoint towers · demon champion</size>", label);
+            for (int l = 0; l < gm.Lanes.Length; l++)
+            {
+                float y = r.y + 38 + l * 40;
+                bool bossHere = gm.Boss != null && gm.Boss.Alive && gm.bossLane == l || (!gm.bossHatched && gm.bossRevealed && gm.bossLane == l);
+                GUI.Label(new Rect(r.x + 12, y, 90, 26), $"<size=16><b>{(bossHere ? "<color=#ff4422>" + gm.LaneName(l) + "</color>" : gm.LaneName(l))}</b></size>", label);
+                if (l < gm.Champions.Count)
+                {
+                    var c = gm.Champions[l];
+                    if (c.Dead) GUI.Label(new Rect(r.x + 100, y, 150, 26), $"<size=14><color=#ff7060>{c.def.name} {c.respawnT:0}s</color></size>", label);
+                    else
+                    {
+                        GUI.Label(new Rect(r.x + 100, y - 4, 150, 22), $"<size=13>{c.def.name} Lv{c.level}{(c.Retreating ? " <color=#ffaa55>(healing)</color>" : "")}</size>", label);
+                        Bar(new Rect(r.x + 102, y + 18, 120, 7), c.hp / c.maxHp, new Color(.35f, .65f, 1f));
+                    }
+                }
+                if (gm.TowerPads != null)
+                    for (int k = 0; k < gm.TowerPads[l].Length; k++)
+                    {
+                        var pad = gm.TowerPads[l][k];
+                        var tr = new Rect(r.x + 250 + k * 24, y + 3, 18, 18);
+                        if (pad.Empty) { Fill(tr, new Color(.25f, .1f, .1f)); GUI.Label(tr, "<size=12>x</size>", center); }
+                        else { float f = pad.building.hp / pad.building.maxHp; Fill(tr, Color.Lerp(new Color(1f, .25f, .15f), new Color(.35f, .7f, 1f), f)); if (pad.building.tier > 0) GUI.Label(tr, $"<size=11><color=#000>{pad.building.tier}</color></size>", center); }
+                    }
+                var dc = l < gm.DemonChamps.Length ? gm.DemonChamps[l] : null;
+                string dn = l < gm.Cfg.demonChampions.Count ? gm.Cfg.Enemy(gm.Cfg.demonChampions[l])?.name ?? "" : "";
+                GUI.Label(new Rect(r.x + 330, y, 140, 26), dc != null && dc.Alive ? $"<size=13><color=#ff8050>{dn}</color></size>" : $"<size=13><color=#777>{dn} (dead)</color></size>", label);
+            }
+            if (gm.InMatch)
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (var (def, count) in gm.NextWave) { if (sb.Length > 0) sb.Append(" · "); sb.Append(count).Append(' ').Append(def.name); }
+                string when = gm.phase == Phase.Defense ? $"in {gm.waveTimer:0}s" : "after prep";
+                GUI.Label(new Rect(r.x + 12, r.y + 160, 450, 48), $"<size=14><color=#ffaa55>NEXT WAVE {when}:</color> {sb}</size>", small);
+            }
+        }
+
+        // ---------- minimap ----------
+        void Minimap(GameManager gm, float vw)
+        {
+            const float S = 280;
+            var r = new Rect(vw - S - 10, VH - S - 10, S, S);
+            PanelRect(r);
+            if (Event.current.type != EventType.Repaint) return;
+            float half = GameManager.MapHalf + 4f;
+            Vector2 P(Vector3 w) => new Vector2(r.x + (w.x + half) / (2 * half) * S, r.y + (half - w.z) / (2 * half) * S);
+            void Dot(Vector3 w, float s, Color c) { var p = P(w); Fill(new Rect(p.x - s / 2, p.y - s / 2, s, s), c); }
+            foreach (var pts in gm.Lanes)
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    float len = Vector3.Distance(pts[i], pts[i + 1]);
+                    for (float s = 0; s < len; s += 3f) Dot(Vector3.Lerp(pts[i], pts[i + 1], s / len), 4, new Color(.35f, .33f, .38f));
+                }
+            Dot(gm.Cfg.gatePos, 16, new Color(.9f, .15f, .05f));
+            if (!gm.bossHatched) Dot(gm.CocoonPos, 10 + 3 * Mathf.Sin(Time.unscaledTime * 6f), new Color(1f, .45f, .2f));
+            if (gm.Core != null) Dot(gm.Core.Pos, 14, new Color(.4f, .75f, 1f));
+            if (gm.TowerPads != null)
+                foreach (var lane in gm.TowerPads)
+                    foreach (var pad in lane) Dot(pad.pos, 8, pad.Empty ? new Color(.3f, .15f, .15f) : new Color(.45f, .7f, 1f));
+            var all = Enemy.All;
+            int step = Mathf.Max(1, all.Count / 300);
+            for (int i = 0; i < all.Count; i += step) Dot(all[i].Pos, 3, new Color(1f, .25f, .15f));
+            foreach (var dc in gm.DemonChamps) if (dc != null && dc.Alive) Dot(dc.Pos, 9, new Color(1f, .5f, 0f));
+            foreach (var c in gm.Champions) if (!c.Dead) Dot(c.Pos, 8, new Color(.3f, .5f, 1f));
+            if (gm.Boss != null && gm.Boss.Alive) Dot(gm.Boss.Pos, 14 + 3 * Mathf.Sin(Time.unscaledTime * 8f), new Color(1f, .1f, .05f));
+            if (gm.Hero != null && !gm.Hero.Dead) Dot(gm.Hero.Pos, 9, new Color(.3f, 1f, 1f));
         }
 
         // ---------- boss ----------
@@ -206,11 +305,16 @@ namespace TDFH
             if (h == null) return;
             var r = new Rect(vw / 2 - 380, VH - 170, 760, 170);
             PanelRect(r);
-            GUI.Label(new Rect(r.x + 16, r.y + 8, 300, 34), $"<b>{h.DisplayName.ToUpper()}</b>  <color=#{Hex(Ember)}>Lv {h.level}</color>{(h.ascended ? " <color=#ffe070>ASCENDED</color>" : "")}{(h.Stunned ? " <color=#ff5040>STUNNED</color>" : "")}", big);
+            GUI.Label(new Rect(r.x + 16, r.y + 8, 360, 34), $"<b>{h.DisplayName.ToUpper()}</b>  <color=#{Hex(Ember)}>Lv {h.level}</color>{(h.ascended ? " <color=#ffe070>ASCENDED</color>" : "")}{(h.Stunned ? " <color=#ff5040>STUNNED</color>" : "")}", big);
+            if (h.skillPoints > 0)
+            {
+                float pulse = 0.6f + 0.4f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f));
+                GUI.Label(new Rect(r.x + 16, r.y - 30, 360, 28), $"<size=18><color=#{Hex(new Color(1f, .85f, .25f) * pulse)}><b>+{h.skillPoints} SKILL POINT{(h.skillPoints > 1 ? "S" : "")}</b></color>  Ctrl + ability, or click +</size>", label);
+            }
             GUI.Label(new Rect(r.x + 16, r.y + 44, 340, 26), $"<size=17>{h.StatusLine}</size>", label);
             Bar(new Rect(r.x + 16, r.y + 76, 330, 20), h.hp / h.maxHp, new Color(.3f, .9f, .35f));
             GUI.Label(new Rect(r.x + 20, r.y + 73, 330, 26), $"<size=15><color=#0b1a0b><b>{h.hp:0} / {h.maxHp:0}</b></color></size>", label);
-            Bar(new Rect(r.x + 16, r.y + 102, 330, 10), h.level >= 100 ? 1 : h.xp / h.XpToNext, new Color(.5f, .8f, 1f));
+            Bar(new Rect(r.x + 16, r.y + 102, 330, 10), h.level >= Hero.MaxLevel ? 1 : h.xp / h.XpToNext, new Color(.5f, .8f, 1f));
             // items
             for (int i = 0; i < 6; i++)
             {
@@ -223,17 +327,22 @@ namespace TDFH
             for (int i = 0; i < 4; i++)
             {
                 var ar = new Rect(r.x + 370 + i * 96, r.y + 14, 88, 140);
-                bool locked = i == 3 && h.rank[3] == 0;
+                bool locked = h.rank[i] == 0;
                 Fill(ar, locked ? new Color(.1f, .1f, .1f) : new Color(.2f, .15f, .12f));
                 if (h.cd[i] > 0)
                 {
-                    float f = Mathf.Clamp01(h.cd[i] / (h.CdMax[i] * h.CdMult));
+                    float f = Mathf.Clamp01(h.cd[i] / h.CdTotal(i));
                     Fill(new Rect(ar.x, ar.y + ar.height * (1 - f), ar.width, ar.height * f), new Color(0, 0, 0, .6f));
                 }
                 GUI.Label(new Rect(ar.x + 6, ar.y + 2, 80, 34), $"<b>{keys[i]}</b>", big);
-                GUI.Label(new Rect(ar.x + 4, ar.y + 40, 82, 60), $"<size=15>{h.AbilityName(i)}</size>", new GUIStyle(small) { fontSize = 15, alignment = TextAnchor.UpperCenter });
-                GUI.Label(new Rect(ar.x + 4, ar.y + 100, 82, 22), locked ? "<size=13>Lv 25</size>" : $"<size=14>Rank {h.rank[i]}</size>", center);
-                if (h.cd[i] > 0) GUI.Label(new Rect(ar.x, ar.y + 116, 88, 22), $"<color=#ffaa55>{h.cd[i]:0.0}</color>", center);
+                GUI.Label(new Rect(ar.x + 4, ar.y + 40, 82, 60), $"<size=15>{(locked ? "<color=#888>" + h.AbilityName(i) + "</color>" : h.AbilityName(i))}</size>", new GUIStyle(small) { fontSize = 15, alignment = TextAnchor.UpperCenter });
+                if (locked) GUI.Label(new Rect(ar.x + 4, ar.y + 98, 82, 22), h.level < Hero.LevelFor(i, 1) ? $"<size=13>Lv {Hero.LevelFor(i, 1)}</size>" : "<size=13><color=#ffd040>LOCKED</color></size>", center);
+                // rank pips
+                int mr = Hero.MaxRank(i);
+                for (int k = 0; k < mr; k++)
+                    Fill(new Rect(ar.x + 44 - mr * 7 + k * 14, ar.y + 124, 10, 8), k < h.rank[i] ? new Color(1f, .75f, .2f) : new Color(.3f, .28f, .25f));
+                if (h.cd[i] > 0) GUI.Label(new Rect(ar.x, ar.y + 98, 88, 22), $"<color=#ffaa55>{h.cd[i]:0.0}</color>", center);
+                if (h.CanRankUp(i) && Btn(new Rect(ar.x + 50, ar.y + 4, 36, 30), "<b><color=#ffd040>+</color></b>")) h.RankUp(i);
             }
         }
 
@@ -249,7 +358,12 @@ namespace TDFH
                 GUI.Label(new Rect(r.x + 14, r.y + 52, 440, 200), "Left-click a build pad.\n\n<color=#c9a060>Side pads</color>: turrets & support.\n<color=#c06030>Road pads</color>: walls & traps.\n\nGamepad: the pad nearest your hero is selected. D-pad < > picks, A builds.", small);
                 return;
             }
-            if (pad.Empty)
+            if (pad.Empty && pad.fixedPad)
+            {
+                GUI.Label(new Rect(r.x + 14, r.y + 50, 440, 80), $"<b>{gm.LaneName(pad.lane)} CHECKPOINT</b>\n<color=#ff7060>Destroyed.</color> Rebuild it on its foundation.", label);
+                if (Btn(new Rect(r.x + 14, r.y + 150, 440, 56), $"<b>U</b>  Rebuild tower  <color=#d8c890>{gm.Cfg.laneTowerRebuild}</color>", gm.Scrap >= gm.Cfg.laneTowerRebuild)) gm.TryRebuild(pad);
+            }
+            else if (pad.Empty)
             {
                 GUI.Label(new Rect(r.x + 14, r.y + 44, 440, 26), pad.lanePad ? "<color=#e08050>ROAD PAD</color>: walls & traps" : "<color=#d0c080>SIDE PAD</color>: turrets & support", small);
                 float y = r.y + 74;
@@ -268,11 +382,14 @@ namespace TDFH
             else
             {
                 var b = pad.building;
-                GUI.Label(new Rect(r.x + 14, r.y + 50, 440, 30), $"<b>{b.def.name}</b>  Tier {b.tier + 1}/3", label);
-                GUI.Label(new Rect(r.x + 14, r.y + 82, 440, 80), $"HP {b.hp:0}/{b.maxHp:0}\n" + (b.Shoots ? $"Damage {b.Damage:0} · Range {b.Range:0.0}" : b.def.desc), small);
-                if (b.CanUpgrade && Btn(new Rect(r.x + 14, r.y + 170, 440, 56), $"<b>U</b>  Upgrade  <color=#d8c890>{b.UpgradeCost}</color>", gm.Scrap >= b.UpgradeCost)) gm.TryUpgrade(b);
-                if (!pad.fixedPad && Btn(new Rect(r.x + 14, r.y + 234, 440, 56), $"<b>X</b>  Sell  <color=#d8c890>+{b.SellValue}</color>")) gm.TrySell(b);
-                if (pad.fixedPad) GUI.Label(new Rect(r.x + 14, r.y + 240, 440, 40), "<size=15>Lane towers can be upgraded but not moved.</size>", small);
+                string where = pad.towerIndex >= 0 ? $"{gm.LaneName(pad.lane)} {new[] { "OUTER", "INNER", "BASE" }[pad.towerIndex]} " : "";
+                GUI.Label(new Rect(r.x + 14, r.y + 50, 440, 30), $"<b>{where}{b.def.name}</b>  Tier {b.tier + 1}/{b.MaxTier + 1}", label);
+                GUI.Label(new Rect(r.x + 14, r.y + 82, 440, 80), $"HP {b.hp:0}/{b.maxHp:0}\n" + (b.Shoots ? $"Damage {b.Damage:0} · Range {b.Range:0.0} · {1f / b.def.fireInterval:0.0} shots/s" : b.def.desc), small);
+                if (b.CanUpgrade && Btn(new Rect(r.x + 14, r.y + 150, 440, 62), $"<b>U</b>  Upgrade  <color=#d8c890>{b.UpgradeCost}</color>\n<size=14>" +
+                        (b.Shoots ? $"Damage {b.Damage:0} > {b.NextDamage:0} · Range {b.Range:0.0} > {b.NextRange:0.0} · HP {b.maxHp:0} > {b.NextMaxHp:0}" : $"HP {b.maxHp:0} > {b.NextMaxHp:0}") + "</size>", gm.Scrap >= b.UpgradeCost)) gm.TryUpgrade(b);
+                if (b.def.kind == BuildKind.LaneTower && Btn(new Rect(r.x + 14, r.y + 218, 440, 56), b.CanRepair ? $"<b>H</b>  Repair to full  <color=#d8c890>{b.RepairCost}</color>" : "<b>H</b>  Repair  <size=14>(full health)</size>", b.CanRepair && gm.Scrap > 0)) gm.TryRepair(b);
+                if (!pad.fixedPad && Btn(new Rect(r.x + 14, r.y + 218, 440, 56), $"<b>X</b>  Sell  <color=#d8c890>+{b.SellValue}</color>")) gm.TrySell(b);
+                if (pad.fixedPad) GUI.Label(new Rect(r.x + 14, r.y + 284, 440, 60), "<size=15>Checkpoint towers can't be sold. If one falls, rebuild it here.\nPast the outer tower you are on your own.</size>", small);
             }
         }
 
@@ -304,11 +421,11 @@ namespace TDFH
             var m = new Rect(80, 230, 820, 520);
             PanelRect(m);
             GUI.Label(new Rect(m.x + 20, m.y + 10, 780, 30), "<b>MISSION</b>", label);
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < gm.MissionCount && i < 2; i++)
             {
                 bool sel = gm.mission == i, open = gm.MissionUnlocked(i);
-                string txt = open ? (sel ? $"<b>{GameManager.MissionNames[i]}</b>" : GameManager.MissionNames[i])
-                                  : $"<size=15>LOCKED: reach wave {GameManager.BossUnlockWave} in 1-1</size>";
+                string txt = open ? (sel ? $"<b>{gm.MissionName(i)}</b>" : gm.MissionName(i))
+                                  : "<size=15>LOCKED: kill the boss in 1-1</size>";
                 var br = new Rect(m.x + 20 + i * 395, m.y + 42, 385, 52);
                 if (sel) Outline(br, Ember, 3);
                 if (Btn(br, $"<size=17>{txt}</size>", open)) gm.SelectMission(i);
@@ -322,18 +439,14 @@ namespace TDFH
                 if (sel) Outline(br, Ember, 3);
                 if (Btn(br, sel ? $"<b>{heroes[i]}</b>" : heroes[i])) gm.SelectHero(i);
             }
-            string brief = gm.mission == 1
-                ? "The thing with the meat hook has crawled out of the subway, and it is coming for the Enclave.\n" +
-                  $"<color=#ffaa55>OBJECTIVE</color>  Survive {gm.TotalWaves} waves. <color=#ff4422>The Butcher</color> arrives with the last. Kill him.\n" +
-                  "<color=#ffaa55>INTEL</color>  A red line means the hook is coming: step aside. He slams anything close, calls the horde at 66% and 33% health, and enrages below 40%.\n"
-                : "Two hell gates have torn open on the North and South roads. The demons will march on the Enclave Core.\n" +
-                  $"<color=#ffaa55>OBJECTIVE</color>  The Core must survive {gm.TotalWaves} waves. The last wave is the <color=#ff4422>Hellstorm</color>.\n";
+            string brief = gm.Mission.brief + "\n" +
+                  $"<color=#ffaa55>OBJECTIVE</color>  Kill <color=#ff4422>{gm.BossName}</color>. It hatches in {Clock(gm.Mission.cocoonTime)} and marches down one lane. You start far too weak to stop it: level up and gear up first.\n" +
+                  "<color=#ffaa55>THE HORDE</color>  Demons pour out of the gate nonstop. Three checkpoint towers guard each lane (upgrade U, repair H). Champions fight on both sides.\n";
             GUI.Label(new Rect(m.x + 20, m.y + 200, 780, 310),
                 brief +
                 $"<color=#ffaa55>HERO</color>  {gm.Hero.DisplayName}: {gm.Hero.Tagline}\n" +
-                $"<color=#ffaa55>THREAT</color>  {gm.modifier.name}: {gm.modifier.desc}\n\n" +
-                "Spend <b>Scrap</b> on defenses (B) and <b>Gold</b> on gear (P). Survivor squads march out every 30 seconds. " +
-                "Your hero levels 1->100 during the mission. Win or lose, you keep Supplies and Embers for the Enclave.", small);
+                $"<color=#ffaa55>THREAT</color>  {gm.modifier.name}: {gm.modifier.desc}\n" +
+                "Levels 1-18: every level is a skill point (Ctrl + ability, or +). Scrap = defenses (B), Gold = gear (P).", small);
 
             var e = new Rect(940, 230, 900, 520);
             PanelRect(e);
@@ -362,8 +475,8 @@ namespace TDFH
         }
 
         static string ControlsLine(GameManager gm) => gm.Meta.controlScheme == 1
-            ? "WASD move · aim with the mouse (auto-fires at the demon nearest the cursor) · LMB focus a target · Q E F R abilities · B build · 1-9 place · U upgrade · X sell · P shop · Tab map · Scroll zoom · MMB rotate · Space start wave · Esc pause · F1 help"
-            : "RMB move / attack · A + LMB attack-move · Q W E R abilities · B build · 1-9 place · U upgrade · X sell · P shop · Tab map · Scroll zoom · MMB rotate · Space start wave · Esc pause · F1 help";
+            ? "WASD move · aim with the mouse (auto-fires at the demon nearest the cursor) · LMB focus a target · Q E F R abilities · B build · 1-9 place · U upgrade · H repair · X sell · Ctrl+ability skill point · P shop · T speed · Tab map · Scroll zoom · MMB rotate · Space start wave · Esc pause · F1 help"
+            : "RMB move / attack · A + LMB attack-move · Q W E R abilities · B build · 1-9 place · U upgrade · H repair · X sell · Ctrl+ability skill point · P shop · T speed · Tab map · Scroll zoom · MMB rotate · Space start wave · Esc pause · F1 help";
 
         void Debrief(GameManager gm, float vw)
         {
@@ -372,12 +485,12 @@ namespace TDFH
             Fill(new Rect(0, 0, vw, VH), new Color(0, 0, 0, 0.6f));
             var r = new Rect(vw / 2 - 450, 220, 900, 600);
             PanelRect(r);
-            string head = won ? (gm.mission == 1 ? "THE BUTCHER IS DEAD" : "THE LINE HOLDS") : "THE ENCLAVE HAS FALLEN";
+            string head = won ? $"{gm.BossName.ToUpper()} IS DEAD" : "THE ENCLAVE HAS FALLEN";
             GUI.Label(new Rect(r.x, r.y + 30, r.width, 90), won ? $"<size=56><color=#ffd060>{head}</color></size>" : $"<size=50><color=#ff3a20>{head}</color></size>", huge);
-            int waves = won ? gm.wave : Mathf.Max(0, gm.wave - 1);
-            string bossLine = gm.mission == 1 ? (gm.bossSlain ? "\n<color=#ffd060>The Butcher was slain.</color>" : gm.Boss != null ? $"\nThe Butcher had {gm.Boss.hp / gm.Boss.maxHp * 100:0}% health left." : "") : "";
+            string bossLine = gm.bossSlain ? $"\n<color=#ffd060>{gm.BossName} was slain.</color>"
+                : gm.Boss != null ? $"\n{gm.BossName} had {gm.Boss.hp / gm.Boss.maxHp * 100:0}% health left." : $"\n{gm.BossName} never even hatched.";
             GUI.Label(new Rect(r.x + 80, r.y + 150, 740, 330),
-                $"Waves held: <b>{waves}/{gm.TotalWaves}</b>\nDemons killed: <b>{gm.kills}</b>   (elites {gm.eliteKills})\n{gm.Hero.DisplayName} reached level <b>{gm.Hero.level}</b>\nTime: {Mathf.FloorToInt(gm.matchTime / 60)}:{Mathf.FloorToInt(gm.matchTime % 60):00}{bossLine}\n\n" +
+                $"Waves survived: <b>{gm.wave}</b>\nDemons killed: <b>{gm.kills}</b>   (elites {gm.eliteKills})\n{gm.Hero.DisplayName} reached level <b>{gm.Hero.level}</b>\nTime: {Clock(gm.matchTime)}{bossLine}\n\n" +
                 $"<color=#d8c890>+{gm.rewardSupplies} Supplies</color>{(won ? "" : "  (halved on a loss)")}\n<color=#ff8040>+{gm.rewardEmbers} Embers</color>\n\n<size=18>Spend them in the Enclave to come back stronger.</size>", label);
             if (Btn(new Rect(r.x + 250, r.y + 500, 400, 70), "<size=26><b>RETURN TO ENCLAVE</b></size>\n<size=14>Enter / A</size>")) gm.Restart();
         }
@@ -403,19 +516,18 @@ namespace TDFH
             PanelRect(r);
             GUI.Label(new Rect(r.x + 24, r.y + 16, 850, 40), "<b>HOW TO HOLD THE LINE</b>  <size=16>(F1 to close)</size>", big);
             GUI.Label(new Rect(r.x + 24, r.y + 70, 850, 680),
-                "<color=#ffaa55>Goal</color>: keep the Enclave Core (left) alive. Demons pour out of the two hell gates (right) along the roads.\n\n" +
+                "<color=#ffaa55>Goal</color>: kill the boss. It grows in a cocoon at the hell gate (top-left), then hatches and walks one of the three lanes (L, mid, 7) toward the Enclave Core (bottom-right). If the Core falls, you lose.\n" +
+                "<color=#ffaa55>Leveling</color>: levels 1-18. Each level is a big power jump and a skill point: Ctrl + ability key (or the + on the HUD) ranks it up. Basic abilities rank 1-5, the ultimate unlocks at 6, 11 and 16. You get full XP for kills near you.\n" +
                 (GameManager.I != null && GameManager.I.Meta.controlScheme == 1
-                    ? "<color=#ffaa55>Your hero</color> (WASD scheme): WASD to move, the hero fires on the move at the demon nearest your cursor. Left-click a demon to focus it. Abilities on Q E F R (aimed at the cursor). Ultimates unlock at level 25. Switch schemes in the pause menu.\n"
-                    : "<color=#ffaa55>Your hero</color>: right-click to move, right-click a demon to attack it. Press A then left-click to attack-move. Heroes auto-attack when standing still. Ultimates (R) unlock at level 25. Prefer WASD? Switch in the pause menu.\n") +
+                    ? "<color=#ffaa55>Your hero</color> (WASD scheme): WASD to move, the hero fires on the move at the demon nearest your cursor. Left-click a demon to focus it. Abilities on Q E F R. Switch schemes in the pause menu.\n"
+                    : "<color=#ffaa55>Your hero</color>: right-click to move or attack. A then left-click to attack-move. Abilities on Q W E R. Prefer WASD? Switch in the pause menu.\n") +
                 $"  <b>Gunny</b>  {K(0)} Weapon Swap (Shotgun / Rifle / LMG) · {K(1)} Field Turret · {K(2)} Frag Out · {K(3)} Danger Close. Turrets near him fire 15% faster.\n" +
                 $"  <b>Vex</b>  {K(0)} Fan of Knives · {K(1)} Molotov (burning ground) · {K(2)} Tumble (dash, next knife empowered) · {K(3)} Thousand Cuts. Every 3rd knife ricochets.\n" +
                 "<color=#ffaa55>The Butcher</color>: a red line is his hook: sidestep it. Don't stand next to him when the red ring appears.\n\n" +
-                "<color=#ffaa55>Building</color>: click a pad, then pick with 1-9. Side pads take turrets, road pads take walls and traps.\n" +
-                "  Walls stop the horde. Siegebreakers wreck them. Hellhounds sprint past everything but walls.\n" +
-                "  Brutes shrug off light guns: use Sniper Perches. Mortars and flamers melt crowds.\n" +
-                "  Upgrade (U) twice per building, sell (X) for 70%.\n\n" +
-                "<color=#ffaa55>Gold</color> comes from kills (+50% if your hero lands the kill). Buy items in the shop (P), 6 slots.\n" +
-                "<color=#ffaa55>Hell Knights</color> lead waves and buff demons around them. Focus them down.\n" +
+                "<color=#ffaa55>Checkpoint towers</color>: three per lane. Click one: U upgrades (3 times), H repairs, and a destroyed one can be rebuilt. Past the outer tower you're on your own, and the air at the gate burns.\n" +
+                "<color=#ffaa55>Building</color>: click a pad, then pick with 1-9. Side pads take turrets, road pads take walls and traps. Upgrade (U) twice, sell (X) for 70%. Brutes shrug off light guns: use Sniper Perches.\n" +
+                "<color=#ffaa55>Champions</color>: allied heroes hold each lane; named demon champions push them. Killing a demon champion pays big.\n" +
+                "<color=#ffaa55>Gold</color> comes from kills (+50% if your hero lands the kill). Buy items in the shop (P), 6 slots. T toggles 2x speed.\n" +
                 "<color=#ffaa55>Between runs</color>: Supplies and Embers buy permanent Enclave upgrades.", small);
         }
     }
