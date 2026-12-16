@@ -35,6 +35,8 @@ namespace TDFH
         bool built;
         string dir;
         float minFps = 999, fpsAcc; int fpsN;
+        float coreMin = float.MaxValue; int heroDeaths; bool wasDead;
+        float closest = float.MaxValue, nearT; // closest any demon got to the Core's edge
 
         void Start()
         {
@@ -59,6 +61,14 @@ namespace TDFH
                 if (dtU > 0.1f) Debug.Log($"[AUTOTEST] hitch {dtU * 1000:0} ms at t={t:0} phase={gm.phase} wave={gm.wave} enemies={Enemy.All.Count} buildings={gm.Buildings.Count}");
             }
 
+            if (gm.InMatch && gm.Core != null) coreMin = Mathf.Min(coreMin, gm.Core.hp);
+            if (gm.Hero != null) { if (gm.Hero.Dead && !wasDead) heroDeaths++; wasDead = gm.Hero.Dead; }
+            nearT -= dtU;
+            if (gm.phase == Phase.Defense && gm.Core != null && nearT <= 0)
+            {
+                nearT = 0.2f;
+                foreach (var e in Enemy.All) closest = Mathf.Min(closest, Geo.FlatDist(e.Pos, gm.Core.Pos) - e.radius - gm.Core.radius);
+            }
             if (gm.phase == Phase.Briefing && t > 3 && shots == 0) Shot("briefing");
             if (gm.phase == Phase.Briefing && t > 5) gm.Deploy();
             if (gm.phase == Phase.Prep && !built && t > 6)
@@ -114,7 +124,7 @@ namespace TDFH
             if (!gm.InMatch && gm.phase != Phase.Briefing || t > 600)
             {
                 Shot("end");
-                Debug.Log($"[AUTOTEST] DONE hero={gm.Hero.DisplayName} mission={gm.mission} result={gm.phase} wave={gm.wave} kills={gm.kills} level={gm.Hero.level} bossSlain={gm.bossSlain} casts={string.Join("/", casts)} avgFps={(fpsN > 0 ? fpsAcc / fpsN : 0):0} minFps={minFps:0}");
+                Debug.Log($"[AUTOTEST] DONE hero={gm.Hero.DisplayName} mission={gm.mission} result={gm.phase} wave={gm.wave} kills={gm.kills} level={gm.Hero.level} bossSlain={gm.bossSlain} casts={string.Join("/", casts)} avgFps={(fpsN > 0 ? fpsAcc / fpsN : 0):0} minFps={minFps:0} coreLowest={Mathf.Max(0, coreMin):0}/{gm.Core.maxHp:0} heroDeaths={heroDeaths} killsHero/Tower/Squad={gm.heroKills}/{gm.towerKills}/{gm.squadKills} closestToCore={closest:0.0}m time={gm.matchTime / 60:0.0}min modifier={gm.modifier.name}");
                 Application.Quit();
                 enabled = false;
             }

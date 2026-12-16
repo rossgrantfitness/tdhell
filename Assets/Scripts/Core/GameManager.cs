@@ -26,6 +26,7 @@ namespace TDFH
         /// <summary>Spawning pauses while this many demons are alive, to protect the frame rate.</summary>
         public const int MaxAlive = 420;
         public int kills, eliteKills, embersEarned;
+        public int heroKills, towerKills, squadKills; // who got the kill (for balance: the hero/tower split should be about even)
         public int mission;          // 0 = 1-1 Hold the Line, 1 = 1-B The Butcher
         public Enemy Boss;
         public bool bossSlain, hordeBroken;
@@ -65,9 +66,10 @@ namespace TDFH
 
         public bool InMatch => phase == Phase.Prep || phase == Phase.Defense;
         public float CoreHp => Cfg.coreHp * (1f + 0.15f * Meta.upCore);
-        public float EnemyHpMult => (modifier != null ? modifier.enemyHp : 1f) * (1f + 0.04f * Mathf.Max(0, wave - 1));
+        // Demons get 7% tougher and 5% harder-hitting each wave (wave 10: x1.63 HP, x1.45 damage).
+        public float EnemyHpMult => (modifier != null ? modifier.enemyHp : 1f) * (1f + 0.07f * Mathf.Max(0, wave - 1));
         public float EnemySpeedMult => modifier != null ? modifier.enemySpeed : 1f;
-        public float EnemyDmgMult => 1f + 0.03f * Mathf.Max(0, wave - 1);
+        public float EnemyDmgMult => 1f + 0.05f * Mathf.Max(0, wave - 1);
         public float TurretDmgMult => 1f + 0.08f * Meta.upTurret;
         public float HeroDmgMult => 1f + 0.06f * Meta.upHero;
         public float SquadHpMult => 1f + 0.1f * Meta.upSquad;
@@ -271,7 +273,8 @@ namespace TDFH
                 else Announce($"{e.def.name.ToUpper()} IS DEAD", 4f);
             }
             // Fractional rewards add up, so swarm fodder worth 0.4 Scrap each still pays out.
-            killScrapFrac += e.def.scrap;
+            if (killer is Hero) heroKills++; else if (killer is Building) towerKills++; else if (killer is Squad) squadKills++;
+            killScrapFrac += e.def.scrap * Cfg.killScrapMult;
             int s = (int)killScrapFrac; Scrap += s; killScrapFrac -= s;
             killGoldFrac += e.def.gold * (killer is Hero ? 1.5f : 1f);
             int g = (int)killGoldFrac; Gold += g; killGoldFrac -= g;

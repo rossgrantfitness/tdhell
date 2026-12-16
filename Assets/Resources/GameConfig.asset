@@ -12,17 +12,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2cebf08e3c31422409b03157840a7bf8, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Assembly-CSharp::TDFH.GameConfig
-  dataVersion: 3
+  dataVersion: 4
   startScrap: 400
   coreHp: 4000
   prepTime: 60
   breakTime: 18
   squadInterval: 30
   passiveGoldPerSec: 2
+  killScrapMult: 0.75
   sellRefund: 0.7
   waveClearScrapBase: 100
-  waveClearScrapPerWave: 25
-  waveClearXpPerWave: 150
+  waveClearScrapPerWave: 20
+  waveClearXpPerWave: 90
   corePos: {x: -56, y: 0, z: 0}
   hero:
     name: Gunny
@@ -34,7 +35,7 @@ MonoBehaviour:
     armor: 0.15
     regen: 4
     xpBase: 8
-    xpGrowth: 2.2
+    xpGrowth: 3.4
     respawnBase: 6
     respawnPerLevel: 0.15
     passiveRadius: 10
@@ -49,7 +50,7 @@ MonoBehaviour:
     armor: 0.08
     regen: 3.5
     xpBase: 8
-    xpGrowth: 2.2
+    xpGrowth: 3.4
     respawnBase: 6
     respawnPerLevel: 0.15
     passiveRadius: 10
@@ -418,7 +419,7 @@ MonoBehaviour:
     size: {x: 1.3, y: 3.4, z: 1.3}
   - id: butcher
     name: The Butcher
-    hp: 16000
+    hp: 18000
     speed: 2
     damage: 90
     attackInterval: 1.6
@@ -459,213 +460,223 @@ MonoBehaviour:
   waves:
   - groups:
     - enemyId: damned
-      count: 44
+      count: 56
     - enemyId: possessed
-      count: 12
-    - enemyId: imp
-      count: 5
-    spawnInterval: 0.16
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 58
-    - enemyId: possessed
-      count: 16
+      count: 13
     - enemyId: imp
       count: 7
-    spawnInterval: 0.14999999
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 72
-    - enemyId: possessed
-      count: 20
-    - enemyId: imp
-      count: 9
-    - enemyId: hound
-      count: 3
     spawnInterval: 0.14
     hellstorm: 0
   - groups:
     - enemyId: damned
-      count: 86
+      count: 76
     - enemyId: possessed
-      count: 24
+      count: 18
     - enemyId: imp
-      count: 11
-    - enemyId: hound
-      count: 6
-    - enemyId: brute
-      count: 1
-    spawnInterval: 0.13
+      count: 10
+    spawnInterval: 0.13111112
     hellstorm: 0
   - groups:
     - enemyId: damned
-      count: 100
+      count: 96
     - enemyId: possessed
-      count: 28
+      count: 23
     - enemyId: imp
       count: 13
     - enemyId: hound
-      count: 9
+      count: 4
+    spawnInterval: 0.12222222
+    hellstorm: 0
+  - groups:
+    - enemyId: damned
+      count: 116
+    - enemyId: possessed
+      count: 28
+    - enemyId: imp
+      count: 16
+    - enemyId: hound
+      count: 8
     - enemyId: brute
       count: 2
     - enemyId: knight
       count: 1
-    spawnInterval: 0.12
+    spawnInterval: 0.11333333
     hellstorm: 0
   - groups:
     - enemyId: damned
-      count: 114
+      count: 136
     - enemyId: possessed
-      count: 32
+      count: 33
     - enemyId: imp
-      count: 15
+      count: 19
     - enemyId: hound
       count: 12
     - enemyId: brute
       count: 3
-    - enemyId: siege
-      count: 1
-    spawnInterval: 0.11
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 128
-    - enemyId: possessed
-      count: 36
-    - enemyId: imp
-      count: 17
-    - enemyId: hound
-      count: 15
-    - enemyId: brute
-      count: 4
-    - enemyId: siege
-      count: 2
-    spawnInterval: 0.099999994
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 142
-    - enemyId: possessed
-      count: 40
-    - enemyId: imp
-      count: 19
-    - enemyId: hound
-      count: 18
-    - enemyId: brute
-      count: 5
-    - enemyId: siege
-      count: 3
     - enemyId: knight
-      count: 2
-    spawnInterval: 0.089999996
+      count: 1
+    spawnInterval: 0.104444444
     hellstorm: 0
   - groups:
     - enemyId: damned
       count: 156
     - enemyId: possessed
-      count: 44
+      count: 38
     - enemyId: imp
-      count: 21
+      count: 22
     - enemyId: hound
-      count: 21
+      count: 16
     - enemyId: brute
-      count: 6
+      count: 5
     - enemyId: siege
-      count: 4
-    spawnInterval: 0.08
+      count: 2
+    - enemyId: knight
+      count: 1
+    spawnInterval: 0.09555555
     hellstorm: 0
   - groups:
     - enemyId: damned
-      count: 255
+      count: 176
     - enemyId: possessed
-      count: 72
+      count: 43
     - enemyId: imp
-      count: 34
+      count: 25
     - enemyId: hound
-      count: 36
+      count: 20
     - enemyId: brute
-      count: 10
+      count: 6
     - enemyId: siege
-      count: 8
+      count: 3
     - enemyId: knight
-      count: 4
-    spawnInterval: 0.07
+      count: 2
+    spawnInterval: 0.086666666
+    hellstorm: 0
+  - groups:
+    - enemyId: damned
+      count: 196
+    - enemyId: possessed
+      count: 48
+    - enemyId: imp
+      count: 28
+    - enemyId: hound
+      count: 24
+    - enemyId: brute
+      count: 8
+    - enemyId: siege
+      count: 5
+    - enemyId: knight
+      count: 2
+    spawnInterval: 0.07777777
+    hellstorm: 0
+  - groups:
+    - enemyId: damned
+      count: 216
+    - enemyId: possessed
+      count: 53
+    - enemyId: imp
+      count: 31
+    - enemyId: hound
+      count: 28
+    - enemyId: brute
+      count: 9
+    - enemyId: siege
+      count: 6
+    - enemyId: knight
+      count: 3
+    spawnInterval: 0.06888889
+    hellstorm: 0
+  - groups:
+    - enemyId: damned
+      count: 354
+    - enemyId: possessed
+      count: 87
+    - enemyId: imp
+      count: 51
+    - enemyId: hound
+      count: 48
+    - enemyId: brute
+      count: 16
+    - enemyId: siege
+      count: 12
+    - enemyId: knight
+      count: 5
+    spawnInterval: 0.06
     hellstorm: 1
   bossWaves:
   - groups:
     - enemyId: damned
-      count: 50
-    - enemyId: possessed
-      count: 16
-    - enemyId: imp
-      count: 8
-    spawnInterval: 0.15
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 70
+      count: 60
     - enemyId: possessed
       count: 20
     - enemyId: imp
       count: 10
-    - enemyId: hound
-      count: 6
-    - enemyId: brute
-      count: 1
-    spawnInterval: 0.135
+    spawnInterval: 0.13
     hellstorm: 0
   - groups:
     - enemyId: damned
-      count: 90
+      count: 85
     - enemyId: possessed
-      count: 24
-    - enemyId: imp
-      count: 12
-    - enemyId: hound
-      count: 8
-    - enemyId: brute
-      count: 2
-    - enemyId: knight
-      count: 1
-    spawnInterval: 0.120000005
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 100
-    - enemyId: possessed
-      count: 26
+      count: 25
     - enemyId: imp
       count: 13
     - enemyId: hound
-      count: 9
+      count: 8
+    - enemyId: brute
+      count: 1
+    spawnInterval: 0.11749999
+    hellstorm: 0
+  - groups:
+    - enemyId: damned
+      count: 110
+    - enemyId: possessed
+      count: 30
+    - enemyId: imp
+      count: 15
+    - enemyId: hound
+      count: 10
     - enemyId: brute
       count: 3
     - enemyId: siege
       count: 1
     - enemyId: knight
       count: 1
-    spawnInterval: 0.105000004
+    spawnInterval: 0.105
     hellstorm: 0
   - groups:
     - enemyId: damned
       count: 130
     - enemyId: possessed
-      count: 30
+      count: 34
     - enemyId: imp
-      count: 14
+      count: 17
     - enemyId: hound
-      count: 10
+      count: 14
     - enemyId: brute
-      count: 2
+      count: 5
     - enemyId: siege
-      count: 1
+      count: 3
     - enemyId: knight
-      count: 1
+      count: 2
+    spawnInterval: 0.0925
+    hellstorm: 0
+  - groups:
+    - enemyId: damned
+      count: 165
+    - enemyId: possessed
+      count: 38
+    - enemyId: imp
+      count: 18
+    - enemyId: hound
+      count: 14
+    - enemyId: brute
+      count: 5
+    - enemyId: siege
+      count: 3
+    - enemyId: knight
+      count: 2
     - enemyId: butcher
       count: 1
-    spawnInterval: 0.09
+    spawnInterval: 0.08
     hellstorm: 1
   items:
   - id: boots

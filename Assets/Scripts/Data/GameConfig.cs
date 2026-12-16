@@ -90,7 +90,7 @@ namespace TDFH
         public float baseHp = 650, hpPerLevel = 38;
         public float baseAd = 20, adPerLevel = 2.0f;
         public float moveSpeed = 7.5f, armor = 0.15f, regen = 4f;
-        public float xpBase = 8, xpGrowth = 2.2f;
+        public float xpBase = 8, xpGrowth = 3.4f;
         public float respawnBase = 6, respawnPerLevel = 0.15f;
         public float passiveRadius = 10f, passiveFireRate = 0.15f;
     }
@@ -103,7 +103,7 @@ namespace TDFH
     {
         [Tooltip("Bumped when a code update replaces content in this asset (see MergeDefaults).")]
         public int dataVersion;
-        public const int CurrentDataVersion = 3;
+        public const int CurrentDataVersion = 4;
 
         [Header("Match")]
         public int startScrap = 400;
@@ -112,9 +112,10 @@ namespace TDFH
         public float breakTime = 18;
         public float squadInterval = 30;
         public float passiveGoldPerSec = 2;
+        [Tooltip("Multiplies the Scrap every demon drops.")] public float killScrapMult = 0.75f;
         public float sellRefund = 0.7f;
-        public float waveClearScrapBase = 100, waveClearScrapPerWave = 25;
-        public float waveClearXpPerWave = 150;
+        public float waveClearScrapBase = 100, waveClearScrapPerWave = 20;
+        public float waveClearXpPerWave = 90;
         public Vector3 corePos = new Vector3(-56, 0, 0);
 
         [Header("Data")]
@@ -169,6 +170,20 @@ namespace TDFH
                 if (core != null && dc != null) { core.damage = dc.damage; core.range = dc.range; core.fireInterval = dc.fireInterval; }
                 changed = true;
             }
+            if (dataVersion < 4)
+            {
+                // Toughness pass: bigger, heavier late waves and a slower hero snowball (wave-clear XP was most of it).
+                waves = d.waves;
+                bossWaves = d.bossWaves;
+                waveClearXpPerWave = d.waveClearXpPerWave;
+                waveClearScrapPerWave = d.waveClearScrapPerWave;
+                killScrapMult = d.killScrapMult;
+                hero.xpGrowth = d.hero.xpGrowth;
+                vex.xpGrowth = d.vex.xpGrowth;
+                var bu = Enemy("butcher"); var dbu = d.Enemy("butcher");
+                if (bu != null && dbu != null) bu.hp = dbu.hp;
+                changed = true;
+            }
             if (dataVersion != CurrentDataVersion) { dataVersion = CurrentDataVersion; changed = true; }
             DestroyImmediate(d);
             return changed;
@@ -206,7 +221,7 @@ namespace TDFH
                 new EnemyDef { id="brute", name="Brute", hp=700, speed=1.9f, damage=45, attackInterval=1.6f, range=1.4f, aggro=7, armor=.5f, xp=40, gold=15, scrap=10, color=C(.58f,.32f,.78f), size=new Vector3(1.8f,2.6f,1.8f) },
                 new EnemyDef { id="siege", name="Siegebreaker", hp=1100, speed=1.6f, damage=60, attackInterval=2.2f, range=1.8f, aggro=14, siege=true, armor=.3f, xp=60, gold=20, scrap=15, color=C(.45f,.55f,.7f), size=new Vector3(2.4f,2.2f,2.8f) },
                 new EnemyDef { id="knight", name="Hell Knight", hp=2600, speed=2.2f, damage=70, attackInterval=1.3f, range=1.6f, aggro=9, armor=.35f, elite=true, xp=200, gold=60, scrap=40, embers=1, color=C(.2f,.16f,.22f), size=new Vector3(1.3f,3.4f,1.3f) },
-                new EnemyDef { id="butcher", name="The Butcher", hp=16000, speed=2.0f, damage=90, attackInterval=1.6f, range=2.2f, aggro=10, armor=.3f, boss=true, xp=1500, gold=400, scrap=300, embers=10, color=C(.9f,.55f,.48f), size=new Vector3(3.4f,5f,3f) },
+                new EnemyDef { id="butcher", name="The Butcher", hp=18000, speed=2.0f, damage=90, attackInterval=1.6f, range=2.2f, aggro=10, armor=.3f, boss=true, xp=1500, gold=400, scrap=300, embers=10, color=C(.9f,.55f,.48f), size=new Vector3(3.4f,5f,3f) },
             };
 
             // Mission 1-B: The Butcher. Shorter; the boss arrives in the last wave with an escort.
@@ -214,16 +229,16 @@ namespace TDFH
             int[][] bw =
             {
                 //     damned possessed imp hound brute siege knight butcher
-                new[] { 50,    16,      8,  0,    0,    0,    0,     0 },
-                new[] { 70,    20,     10,  6,    1,    0,    0,     0 },
-                new[] { 90,    24,     12,  8,    2,    0,    1,     0 },
-                new[] { 100,   26,     13,  9,    3,    1,    1,     0 },
-                new[] { 130,   30,     14, 10,    2,    1,    1,     1 },
+                new[] { 60,    20,     10,  0,    0,    0,    0,     0 },
+                new[] { 85,    25,     13,  8,    1,    0,    0,     0 },
+                new[] { 110,   30,     15, 10,    3,    1,    1,     0 },
+                new[] { 130,   34,     17, 14,    5,    3,    2,     0 },
+                new[] { 165,   38,     18, 14,    5,    3,    2,     1 },
             };
             string[] ids = { "damned", "possessed", "imp", "hound", "brute", "siege", "knight", "butcher" };
             for (int n = 0; n < bw.Length; n++)
             {
-                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.15f, 0.09f, n / 4f), hellstorm = n == bw.Length - 1 };
+                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.13f, 0.08f, n / 4f), hellstorm = n == bw.Length - 1 };
                 for (int k = 0; k < ids.Length; k++) if (bw[n][k] > 0) w.groups.Add(new SpawnGroup { enemyId = ids[k], count = bw[n][k] });
                 bossWaves.Add(w);
             }
@@ -231,19 +246,20 @@ namespace TDFH
             waves = new List<WaveDef>();
             for (int n = 1; n <= 10; n++)
             {
-                // Swarm-sized: ~60 demons in wave 1 up to ~400 in the Hellstorm, mostly cheap Damned Souls (AoE towers shine).
-                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.16f, 0.07f, (n - 1) / 9f), hellstorm = n == 10 };
+                // Swarm-sized: ~75 demons in wave 1 up to ~570 in the Hellstorm, mostly cheap Damned Souls (AoE towers shine),
+                // with heavies ramping up from wave 4 so the late waves break through somewhere.
+                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.14f, 0.06f, (n - 1) / 9f), hellstorm = n == 10 };
                 float m = n == 10 ? 1.5f : 1f;
                 void Add(string id, int count) { count = Mathf.RoundToInt(count * m); if (count > 0) w.groups.Add(new SpawnGroup { enemyId = id, count = count }); }
-                Add("damned", 30 + 14 * n);
-                Add("possessed", 8 + 4 * n);
-                Add("imp", 3 + 2 * n);
-                Add("hound", n >= 3 ? 3 * (n - 2) : 0);
-                Add("brute", n >= 4 ? n - 3 : 0);
-                Add("siege", n >= 6 ? n - 5 : 0);
-                if (n == 5) w.groups.Add(new SpawnGroup { enemyId = "knight", count = 1 });
-                if (n == 8) w.groups.Add(new SpawnGroup { enemyId = "knight", count = 2 });
-                if (n == 10) w.groups.Add(new SpawnGroup { enemyId = "knight", count = 4 });
+                Add("damned", 36 + 20 * n);
+                Add("possessed", 8 + 5 * n);
+                Add("imp", 4 + 3 * n);
+                Add("hound", n >= 3 ? 4 * (n - 2) : 0);
+                Add("brute", n >= 4 ? Mathf.CeilToInt(1.5f * (n - 3)) : 0);
+                Add("siege", n >= 6 ? Mathf.CeilToInt(1.5f * (n - 5)) : 0);
+                // Hell Knights (and their aura) are what break a defense, so they set the late-game pace.
+                int[] knights = { 0, 0, 0, 1, 1, 1, 2, 2, 3, 5 };
+                if (knights[n - 1] > 0) w.groups.Add(new SpawnGroup { enemyId = "knight", count = knights[n - 1] });
                 waves.Add(w);
             }
 
