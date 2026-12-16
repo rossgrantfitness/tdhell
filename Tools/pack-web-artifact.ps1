@@ -11,6 +11,7 @@ if (-not (Test-Path (Join-Path $src 'Build\WebGL.framework.js'))) { throw 'Run T
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force -Confirm:$false }
 New-Item -ItemType Directory -Force (Join-Path $Out 'Build') | Out-Null
 New-Item -ItemType Directory -Force (Join-Path $Out 'StreamingAssets') | Out-Null
+$Out = (Resolve-Path $Out).Path
 $utf8 = New-Object Text.UTF8Encoding $false
 
 Copy-Item (Join-Path $src 'Build\WebGL.framework.js') (Join-Path $Out 'Build')

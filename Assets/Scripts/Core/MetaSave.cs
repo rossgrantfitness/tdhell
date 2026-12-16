@@ -18,7 +18,8 @@ namespace TDFH
             Environment.CommandLine.Contains("-autotest") ? "save_autotest.json" : "save.json");
 
         // In the browser there is no save folder: progress lives in the browser's own storage (PlayerPrefs -> IndexedDB).
-        const string WebKey = "tdfh_save";
+        // ?autotest in the page address gets its own key, like save_autotest.json on desktop.
+        static string WebKey => Application.absoluteURL.Contains("autotest") ? "tdfh_save_autotest" : "tdfh_save";
 
         public static MetaSave Load()
         {

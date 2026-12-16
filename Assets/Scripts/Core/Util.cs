@@ -622,9 +622,9 @@ namespace TDFH
                 if (d == null || !d.t.gameObject.activeSelf) continue;
                 d.age += dt;
                 if (d.age < 0.1f) d.t.localScale = d.scale * Mathf.Lerp(0.3f, 1f, d.age / 0.1f);
-                else if (d.age > 9f)
+                else if (d.age > 6f)
                 {
-                    float f = 1 - (d.age - 9f) / 2f;
+                    float f = 1 - (d.age - 6f) / 1.5f;
                     if (f <= 0) { d.t.gameObject.SetActive(false); continue; }
                     d.t.localScale = new Vector3(d.scale.x * f, d.scale.y, d.scale.z * f);
                 }

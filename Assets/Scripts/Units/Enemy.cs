@@ -22,6 +22,7 @@ namespace TDFH
         MeshRenderer litR;   // baked body mesh, swapped to the flash material on hit
         bool flashing;
         static readonly Color Blood = new Color(.6f, .04f, .04f);
+        static readonly Color SplatColor = new Color(.42f, .04f, .05f);
 
         /// <summary>Bosses ignore knockback and most stun.</summary>
         public bool Unstoppable => def.elite || def.boss;
@@ -302,7 +303,8 @@ namespace TDFH
             Fx.Burst(Chest, radius * 1.5f, heavy ? new Color(1f, .5f, .12f) : new Color(.8f, .06f, .03f), heavy ? 0.3f : 0.16f);
             Fx.Gibs(Chest, def.color, heavy ? 10 : fodder ? 3 : 5, heavy ? 10f : 6.5f, Mathf.Clamp(radius * 0.45f, 0.14f, 0.55f));
             Fx.Gibs(Chest, Blood, heavy ? 6 : 2, 7f, 0.15f);
-            Fx.Splat(Pos, radius * 2.6f + 0.5f, Blood);
+            // Kept small and dark so piled-up kills read as a stain on the road, not a red floor that hides the next wave.
+            Fx.Splat(Pos, Mathf.Min(radius * 1.7f + 0.4f, 3.2f), SplatColor);
             if (heavy)
             {
                 Juice.Kick(0.35f, 0.07f);

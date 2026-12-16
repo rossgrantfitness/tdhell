@@ -47,9 +47,17 @@ namespace TDFH
         {
             var gm = GameManager.I;
             if (gm == null) return;
-            t += Time.unscaledDeltaTime;
-            float fps = 1f / Mathf.Max(Time.unscaledDeltaTime, 1e-4f);
-            if (t > 3) { minFps = Mathf.Min(minFps, fps); fpsAcc += fps; fpsN++; }
+            float dtU = Time.unscaledDeltaTime;
+            t += dtU;
+            float fps = 1f / Mathf.Max(dtU, 1e-4f);
+            // Measure the match only, and skip frames just after a screenshot: capturing and encoding the PNG stalls them,
+            // and that's the bot, not the game. (The one-off load stall on the briefing screen is logged as a hitch too.)
+            if (dtU > 0.1f && !gm.InMatch && t > 1) Debug.Log($"[AUTOTEST] load hitch {dtU * 1000:0} ms at t={t:0} phase={gm.phase}");
+            if (gm.InMatch && t - lastShot > 1f)
+            {
+                minFps = Mathf.Min(minFps, fps); fpsAcc += fps; fpsN++;
+                if (dtU > 0.1f) Debug.Log($"[AUTOTEST] hitch {dtU * 1000:0} ms at t={t:0} phase={gm.phase} wave={gm.wave} enemies={Enemy.All.Count} buildings={gm.Buildings.Count}");
+            }
 
             if (gm.phase == Phase.Briefing && t > 3 && shots == 0) Shot("briefing");
             if (gm.phase == Phase.Briefing && t > 5) gm.Deploy();
