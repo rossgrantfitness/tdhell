@@ -36,6 +36,15 @@ namespace TDFH
         protected float stunT;
         protected readonly List<Enemy> hits = new List<Enemy>();
         bool padMoved;
+        Transform marker;
+
+        // Twin-stick (WASD + mouse aim) state
+        Vector3 strafeDir, aim;
+        bool hasAim;
+        static bool TwinStick => GameManager.I != null && GameManager.I.Meta.controlScheme == 1;
+        static readonly string[] MobaKeys = { "Q", "W", "E", "R" }, TwinKeys = { "Q", "E", "F", "R" };
+        /// <summary>Ability key labels for the current control scheme.</summary>
+        public static string[] KeyNames => TwinStick ? TwinKeys : MobaKeys;
 
         // ---- per-hero kit ----
         public abstract string DisplayName { get; }
@@ -71,7 +80,15 @@ namespace TDFH
             h.team = Team.Player; h.radius = 0.5f; h.barHeight = 2.4f;
             h.dest = pos;
             h.BuildVisual();
-            Prim.Make(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.03f, 0), new Vector3(1.6f, 0.01f, 1.6f), new Color(.2f, .8f, .9f), true, false);
+            // Dashed glowing ring under the hero so you can always find them in the horde.
+            h.marker = new GameObject("Marker").transform;
+            h.marker.SetParent(go.transform, false);
+            for (int k = 0; k < 10; k++)
+            {
+                float a = k * 36f;
+                var seg = Prim.Make(PrimitiveType.Cube, h.marker, Quaternion.Euler(0, a, 0) * new Vector3(0, 0.06f, 1.15f), new Vector3(0.42f, 0.05f, 0.12f), new Color(.25f, .95f, 1f), true, false);
+                seg.transform.localRotation = Quaternion.Euler(0, a, 0);
+            }
             h.Recalc();
             h.hp = h.maxHp;
             h.RegisterPlayer();
@@ -142,15 +159,38 @@ namespace TDFH
 
         // ---- crowd control (bosses) ----
         public void Stun(float t) { if (Dead) return; stunT = Mathf.Max(stunT, t); moving = false; forcedTarget = null; }
+        /// <summary>Attack-move order, as a player would give with A + click (used by the autotest bot).</summary>
+        public void Order(Vector3 p)
+        {
+            if (Dead || Stunned) return;
+            dest = new Vector3(Mathf.Clamp(p.x, -75, 75), 0, Mathf.Clamp(p.z, -48, 48));
+            moving = true; attackMove = true; forcedTarget = null;
+        }
+
         public void SetPosition(Vector3 p)
         {
             p.x = Mathf.Clamp(p.x, -75, 75); p.z = Mathf.Clamp(p.z, -48, 48); p.y = 0;
             transform.position = p; dest = p;
         }
 
+        public override void TakeDamage(float dmg, Unit source, float pierce = 0f)
+        {
+            if (hp <= 0f) return;
+            float before = hp;
+            base.TakeDamage(dmg, source, pierce);
+            float dealt = before - Mathf.Max(hp, 0f);
+            if (dealt >= maxHp * 0.08f)
+            {
+                Juice.Kick(0.18f, 0.04f);
+                DamageNumbers.Add(this, dealt, DamageNumbers.Hurt, 26);
+                Sfx.Play(Sfx.I.hit, 0.6f, 0.1f);
+            }
+        }
+
         void Update()
         {
             var gm = GameManager.I;
+            if (marker != null) marker.Rotate(0, 50f * Time.deltaTime, 0, Space.World);
             if (gm == null || !gm.InMatch || Time.timeScale == 0) return;
             float dt = Time.deltaTime;
             for (int i = 0; i < 4; i++) if (cd[i] > 0) cd[i] -= dt;
@@ -181,6 +221,46 @@ namespace TDFH
         {
             bool ground = Inp.MouseGround(out var mp);
             bool mouseOk = !uiBlocked && ground;
+            strafeDir = Vector3.zero;
+            hasAim = ground; aim = mp;
+
+            if (TwinStick)
+            {
+                // WASD moves relative to the camera; the hero fires on the move at the demon nearest the cursor.
+                Vector2 k = Vector2.zero;
+                if (Inp.Held(Key.W)) k.y += 1;
+                if (Inp.Held(Key.S)) k.y -= 1;
+                if (Inp.Held(Key.D)) k.x += 1;
+                if (Inp.Held(Key.A)) k.x -= 1;
+                var ls = Inp.LStick;
+                if (ls.sqrMagnitude > 0.04f) k = ls;
+                if (k.sqrMagnitude > 0.01f)
+                {
+                    var cam = Camera.main.transform;
+                    var f = Geo.Flat(cam.forward).normalized; var r = Geo.Flat(cam.right).normalized;
+                    strafeDir = (f * k.y + r * k.x).normalized;
+                    moving = false;
+                }
+                if (mouseOk && Inp.LeftClick && !GameManager.I.buildMode)
+                {
+                    var e = DemonGrid.Nearest(mp, 1.6f);
+                    if (e != null) { forcedTarget = e; GameManager.I.ConsumeLeftClick = true; }
+                }
+                if (Inp.Down(Key.Q)) TryCast(0, mp);
+                if (Inp.Down(Key.E)) TryCast(1, mp);
+                if (Inp.Down(Key.F)) TryCast(2, mp);
+                if (Inp.Down(Key.R)) TryCast(3, mp);
+                if (Inp.Pad != null && Inp.Pad.rightTrigger.isPressed)
+                {
+                    var e = DemonGrid.Nearest(Pos, WeaponRange + 3f);
+                    if (e != null) forcedTarget = e;
+                }
+                if (Inp.PadDown(p => p.buttonWest)) TryCast(0, PadAim(8));
+                if (Inp.PadDown(p => p.buttonNorth)) TryCast(1, PadAim(8));
+                if (Inp.PadDown(p => p.buttonEast)) TryCast(2, PadAim(9));
+                if (Inp.PadDown(p => p.rightShoulder)) TryCast(3, PadAim(12));
+                return;
+            }
 
             if (Inp.Down(Key.A)) attackMovePending = true;
             if (Inp.Down(Key.S)) { moving = false; attackMove = false; forcedTarget = null; }
@@ -251,6 +331,7 @@ namespace TDFH
         void TickCombatAndMove(float dt)
         {
             atkCd -= dt;
+            if (TwinStick) { TickTwinStick(dt); return; }
             var pos = transform.position;
             Enemy shootAt = null;
 
@@ -280,6 +361,50 @@ namespace TDFH
                 }
             }
 
+            if (shootAt != null)
+            {
+                Face(shootAt.Pos - pos, dt);
+                if (atkCd <= 0) { atkCd = WeaponInterval; Shoot(shootAt); }
+            }
+            body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(bob)) * 0.08f, 0);
+        }
+
+        /// <summary>WASD + mouse aim: move freely and keep firing at the demon nearest the cursor (or the nearest one).</summary>
+        void TickTwinStick(float dt)
+        {
+            var pos = transform.position;
+            if (forcedTarget != null && (!forcedTarget.Alive || Geo.FlatDist(pos, forcedTarget.Pos) - forcedTarget.radius > WeaponRange)) forcedTarget = null;
+            Enemy shootAt = forcedTarget;
+            if (shootAt == null)
+            {
+                retarget -= dt;
+                if (retarget <= 0 || autoTarget == null || !autoTarget.Alive || Geo.FlatDist(autoTarget.Pos, pos) > WeaponRange + autoTarget.radius)
+                {
+                    retarget = 0.12f;
+                    autoTarget = null;
+                    if (hasAim)
+                    {
+                        var e = DemonGrid.Nearest(aim, 3.5f);
+                        if (e != null && Geo.FlatDist(e.Pos, pos) <= WeaponRange + e.radius) autoTarget = e;
+                    }
+                    if (autoTarget == null) autoTarget = DemonGrid.Nearest(pos, WeaponRange);
+                }
+                shootAt = autoTarget;
+            }
+            if (strafeDir != Vector3.zero)
+            {
+                pos += strafeDir * MoveSpeed * (shootAt != null ? 0.85f : 1f) * dt;
+                pos.x = Mathf.Clamp(pos.x, -75, 75); pos.z = Mathf.Clamp(pos.z, -48, 48); pos.y = 0;
+                transform.position = pos;
+                dest = pos;
+                bob += dt * 12f;
+                if (shootAt == null) Face(strafeDir, dt);
+            }
+            else if (moving && shootAt == null)
+            {
+                MoveToward(dest, dt);
+                if (Geo.FlatDist(transform.position, dest) < 0.3f) moving = false;
+            }
             if (shootAt != null)
             {
                 Face(shootAt.Pos - pos, dt);

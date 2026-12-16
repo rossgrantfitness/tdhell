@@ -1,30 +1,63 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace TDFH
 {
     /// <summary>Builds the downtown map: two lanes from hell gates to the enclave core, build pads, lane towers, ruins.</summary>
     public static class MapBuilder
     {
-        static readonly Color Ground = new Color(.17f, .15f, .14f);
-        static readonly Color Road = new Color(.09f, .085f, .08f);
-        static readonly Color PadSide = new Color(.26f, .25f, .22f);
-        static readonly Color PadRoad = new Color(.3f, .17f, .1f);
+        // Comic palette: light, warm ground and cool asphalt so dark, saturated demons pop against it.
+        static readonly Color Ground = new Color(.54f, .44f, .35f);
+        static readonly Color Road = new Color(.27f, .26f, .31f);
+        static readonly Color Curb = new Color(.74f, .71f, .66f);
+        static readonly Color Dash = new Color(1f, .82f, .25f);
+        static readonly Color PadSide = new Color(.48f, .56f, .5f);
+        static readonly Color PadRoad = new Color(.74f, .46f, .2f);
+        static readonly Color[] WallColors =
+        {
+            new Color(.7f, .36f, .28f), new Color(.78f, .66f, .5f), new Color(.34f, .55f, .58f),
+            new Color(.8f, .64f, .32f), new Color(.5f, .52f, .62f), new Color(.62f, .5f, .44f),
+        };
+        static readonly Color[] CarColors =
+        {
+            new Color(.85f, .2f, .15f), new Color(.2f, .45f, .8f), new Color(.95f, .75f, .2f),
+            new Color(.25f, .7f, .6f), new Color(.9f, .9f, .85f), new Color(.35f, .3f, .35f),
+        };
+
+        static Transform lights;
 
         public static void Build(GameManager gm)
         {
             var cfg = gm.Cfg;
-            var root = new GameObject("Map").transform;
-            root.SetParent(gm.transform, false);
+            var map = new GameObject("Map").transform;
+            map.SetParent(gm.transform, false);
+            lights = new GameObject("Lights").transform;
+            lights.SetParent(map, false);
+            // Everything static goes under "Static" and gets merged into two meshes at the end (cheap to draw).
+            var root = new GameObject("Static").transform;
+            root.SetParent(map, false);
 
             gm.Lanes = new Vector3[cfg.lanes.Count][];
             for (int i = 0; i < cfg.lanes.Count; i++) gm.Lanes[i] = cfg.lanes[i].points;
 
             Environment(gm);
 
-            // Ground
-            Prim.Make(PrimitiveType.Cube, root, new Vector3(0, -0.5f, 0), new Vector3(170, 1, 120), Ground, false, false).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            // Ground (kept separate from the merged statics so it never shadows itself), plus scuffed patches for texture.
+            Prim.Make(PrimitiveType.Cube, map, new Vector3(0, -0.5f, 0), new Vector3(170, 1, 120), Ground, false, false).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            {
+                var prng = new System.Random(99);
+                float PR(float a, float b) => a + (float)prng.NextDouble() * (b - a);
+                Color[] patch = { new Color(.47f, .37f, .3f), new Color(.6f, .52f, .38f), new Color(.5f, .48f, .34f), new Color(.42f, .3f, .26f) };
+                for (int i = 0; i < 90; i++)
+                {
+                    var p = new Vector3(PR(-82, 82), 0.001f + (i % 8) * 0.0018f, PR(-57, 57));
+                    float s = PR(3, 11);
+                    var g = Prim.Make(PrimitiveType.Cylinder, root, p, new Vector3(s, 0.00001f, s * PR(.5f, 1f)), patch[prng.Next(patch.Length)], false, false); // paper-thin: no side faces for the ink pass to outline
+                    g.transform.rotation = Quaternion.Euler(0, PR(0, 180), 0);
+                }
+            }
 
             // Roads
             foreach (var pts in gm.Lanes)
@@ -32,14 +65,19 @@ namespace TDFH
                 for (int i = 0; i < pts.Length - 1; i++)
                 {
                     var a = pts[i]; var b = pts[i + 1];
-                    var road = Prim.Make(PrimitiveType.Cube, root, (a + b) * 0.5f + Vector3.up * 0.01f, new Vector3(6.5f, 0.02f, Vector3.Distance(a, b)), Road, false, false);
-                    road.transform.rotation = Quaternion.LookRotation(b - a);
-                    // dashed centre line
+                    var rot = Quaternion.LookRotation(b - a);
                     float len = Vector3.Distance(a, b);
+                    var road = Prim.Make(PrimitiveType.Cube, root, (a + b) * 0.5f + Vector3.up * 0.01f, new Vector3(6.5f, 0.02f, len), Road, false, false);
+                    road.transform.rotation = rot;
+                    // curbs
+                    var side = rot * Vector3.right;
+                    foreach (float sgn in new[] { -1f, 1f })
+                        Prim.Make(PrimitiveType.Cube, root, (a + b) * 0.5f + side * sgn * 3.35f + Vector3.up * 0.06f, new Vector3(0.35f, 0.12f, len), Curb, false, false).transform.rotation = rot;
+                    // dashed centre line
                     for (float s = 2; s < len - 1; s += 4)
                     {
                         var p = Vector3.Lerp(a, b, s / len) + Vector3.up * 0.03f;
-                        Prim.Make(PrimitiveType.Cube, root, p, new Vector3(0.15f, 0.01f, 1.5f), new Color(.35f, .3f, .15f), false, false).transform.rotation = Quaternion.LookRotation(b - a);
+                        Prim.Make(PrimitiveType.Cube, root, p, new Vector3(0.22f, 0.01f, 1.6f), Dash, false, false).transform.rotation = rot;
                     }
                 }
                 for (int i = 1; i < pts.Length - 1; i++)
@@ -86,6 +124,7 @@ namespace TDFH
             }
 
             Ruins(gm, root);
+            Baker.Bake(root, "map_static", true);
         }
 
         static void TryPad(GameManager gm, Transform root, Vector3 p, bool lanePad, int lane)
@@ -102,7 +141,7 @@ namespace TDFH
         {
             var pad = new Pad { pos = p, lanePad = lanePad, lane = lane };
             var size = lanePad ? new Vector3(6f, 0.05f, 2.6f) : new Vector3(2.8f, 0.08f, 2.8f);
-            var go = Prim.Make(PrimitiveType.Cube, root, p + Vector3.up * 0.03f, size, lanePad ? PadRoad : PadSide, false, false);
+            var go = Prim.Make(PrimitiveType.Cube, root.parent, p + Vector3.up * 0.03f, size, lanePad ? PadRoad : PadSide, false, false); // pads stay separate: they recolor
             if (lanePad) go.transform.rotation = Quaternion.LookRotation(gm.LaneDirAt(lane, p));
             pad.visual = go.GetComponent<Renderer>();
             gm.Pads.Add(pad);
@@ -114,8 +153,8 @@ namespace TDFH
             foreach (var pad in gm.Pads)
             {
                 Color c = pad.lanePad ? PadRoad : PadSide;
-                if (gm.buildMode && pad.Empty && !pad.fixedPad) c = pad.lanePad ? new Color(.55f, .3f, .12f) : new Color(.4f, .42f, .35f);
-                if (pad == gm.hoverPad) c = new Color(.7f, .65f, .35f);
+                if (gm.buildMode && pad.Empty && !pad.fixedPad) c = pad.lanePad ? new Color(.95f, .55f, .2f) : new Color(.55f, .85f, .55f);
+                if (pad == gm.hoverPad) c = new Color(.95f, .9f, .5f);
                 if (pad == gm.selectedPad) c = new Color(1f, .8f, .3f);
                 var m = Mats.Get(c, pad == gm.selectedPad || pad == gm.hoverPad);
                 if (pad.visual.sharedMaterial != m) pad.visual.sharedMaterial = m;
@@ -128,7 +167,7 @@ namespace TDFH
             g.SetParent(root, false);
             g.position = p;
             g.rotation = Quaternion.LookRotation(dir);
-            var stone = new Color(.14f, .07f, .06f);
+            var stone = new Color(.36f, .14f, .13f);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(-4f, 4f, -1), new Vector3(1.6f, 8f, 1.6f), stone);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(4f, 4f, -1), new Vector3(1.6f, 8f, 1.6f), stone);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(0, 8.4f, -1), new Vector3(10f, 1.4f, 1.8f), stone);
@@ -138,8 +177,8 @@ namespace TDFH
             Prim.Make(PrimitiveType.Cube, g, new Vector3(0, 3.9f, -1.0f), new Vector3(4.4f, 5.8f, 0.3f), new Color(1f, .6f, .15f), true);
             Prim.Make(PrimitiveType.Cylinder, g, new Vector3(0, 0.02f, -3), new Vector3(12, 0.01f, 9), new Color(.4f, .05f, .02f), true);
             var light = new GameObject("Gate Light").AddComponent<Light>();
-            light.transform.SetParent(g, false);
-            light.transform.localPosition = new Vector3(0, 4, 2);
+            light.transform.SetParent(lights, false);
+            light.transform.position = g.TransformPoint(new Vector3(0, 4, 2));
             light.type = LightType.Point; light.color = new Color(1f, .35f, .1f); light.range = 22; light.intensity = 6;
         }
 
@@ -170,11 +209,15 @@ namespace TDFH
                 b.SetParent(root, false);
                 b.position = p;
                 b.rotation = Quaternion.Euler(0, R(0, 90), 0);
-                var shade = R(.12f, .22f);
-                var wallC = new Color(shade, shade * .95f, shade * .9f);
+                var wallC = WallColors[rng.Next(WallColors.Length)] * R(.85f, 1.05f);
+                var trim = new Color(wallC.r * .6f, wallC.g * .6f, wallC.b * .65f);
                 Prim.Make(PrimitiveType.Cube, b, new Vector3(0, h / 2, 0), new Vector3(w, h, d), wallC);
+                Prim.Make(PrimitiveType.Cube, b, new Vector3(0, 0.4f, 0), new Vector3(w + 0.3f, 0.8f, d + 0.3f), trim); // plinth
                 // broken top
                 Prim.Make(PrimitiveType.Cube, b, new Vector3(w * .2f, h + 0.8f, 0), new Vector3(w * .5f, 1.6f, d * .7f), wallC * .9f).transform.localRotation = Quaternion.Euler(0, 0, R(-15, 15));
+                // rubble
+                for (int k = 0; k < 3; k++)
+                    Prim.Make(PrimitiveType.Cube, b, new Vector3(R(-w, w) * .6f, 0.3f, d * .5f + R(0.5f, 2f)), Vector3.one * R(.4f, .9f), trim).transform.localRotation = Quaternion.Euler(R(0, 40), R(0, 90), R(0, 40));
                 // lit / burning windows
                 int floors = Mathf.FloorToInt(h / 3);
                 for (int f = 0; f < floors; f++)
@@ -187,8 +230,8 @@ namespace TDFH
                 if (rng.NextDouble() < 0.18)
                 {
                     var fire = new GameObject("Fire").AddComponent<Light>();
-                    fire.transform.SetParent(b, false);
-                    fire.transform.localPosition = new Vector3(0, h + 2, 0);
+                    fire.transform.SetParent(lights, false);
+                    fire.transform.position = b.TransformPoint(new Vector3(0, h + 2, 0));
                     fire.type = LightType.Point; fire.color = new Color(1f, .45f, .15f); fire.range = 14; fire.intensity = 3;
                     Prim.Make(PrimitiveType.Sphere, b, new Vector3(0, h + 1.2f, 0), new Vector3(2.5f, 2f, 2.5f), new Color(1f, .5f, .1f), true, false);
                 }
@@ -205,9 +248,10 @@ namespace TDFH
                 var car = new GameObject("Wreck").transform;
                 car.SetParent(root, false);
                 car.position = p; car.rotation = Quaternion.Euler(0, R(0, 360), rng.NextDouble() < 0.2 ? 90 : 0);
-                var c = new Color(R(.15f, .35f), R(.08f, .15f), R(.06f, .12f));
+                var c = CarColors[rng.Next(CarColors.Length)];
                 Prim.Make(PrimitiveType.Cube, car, new Vector3(0, .5f, 0), new Vector3(1.9f, .8f, 4.2f), c);
-                Prim.Make(PrimitiveType.Cube, car, new Vector3(0, 1.1f, -.3f), new Vector3(1.7f, .6f, 2.2f), c * .7f);
+                Prim.Make(PrimitiveType.Cube, car, new Vector3(0, 1.1f, -.3f), new Vector3(1.7f, .6f, 2.2f), new Color(.55f, .75f, .85f)); // windows
+                Prim.Make(PrimitiveType.Cube, car, new Vector3(0, 1.43f, -.3f), new Vector3(1.75f, .08f, 2.25f), c * .85f); // roof
             }
         }
 
@@ -215,12 +259,16 @@ namespace TDFH
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(.19f, .11f, .08f);
+            // Warm smoky haze far away only; the play space itself stays clear and bright.
+            RenderSettings.fogColor = new Color(.82f, .5f, .36f);
             float fm = gm.modifier != null ? gm.modifier.fogMult : 1f;
-            RenderSettings.fogStartDistance = 30f * fm;
-            RenderSettings.fogEndDistance = 120f * fm;
+            RenderSettings.fogStartDistance = 70f * fm;
+            RenderSettings.fogEndDistance = 230f * fm;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(.32f, .26f, .28f);
+            RenderSettings.ambientLight = new Color(.6f, .55f, .6f);
+            // Toon shader globals (raw multipliers, so vectors rather than colors): cool violet shadows, soft rim light.
+            Shader.SetGlobalVector("_TDFH_ShadeColor", new Vector4(.58f, .5f, .7f, 1f));
+            Shader.SetGlobalFloat("_TDFH_Rim", 0.3f);
 
             var cam = Camera.main;
             if (cam == null)
@@ -235,12 +283,30 @@ namespace TDFH
             cam.fieldOfView = 40;
             cam.farClipPlane = 400;
             if (cam.GetComponent<CameraRig>() == null) cam.gameObject.AddComponent<CameraRig>();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Browsers have less GPU headroom: two shadow cascades instead of four.
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.shadowCascadeCount = 2;
+#endif
+            var camData = cam.GetUniversalAdditionalCameraData();
+            camData.renderPostProcessing = true;
+            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+
+            // Bloom (so glows pop), punchier contrast/saturation and a light vignette.
+            var profile = Resources.Load<VolumeProfile>("TDFH_Volume");
+            if (profile != null)
+            {
+                var vol = new GameObject("Post").AddComponent<Volume>();
+                vol.transform.SetParent(gm.transform, false);
+                vol.isGlobal = true;
+                vol.sharedProfile = profile;
+            }
 
             Light sun = null;
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) sun = l;
             if (sun == null) { sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; }
-            sun.color = new Color(1f, .6f, .42f);
-            sun.intensity = 1.1f;
+            sun.color = new Color(1f, .9f, .78f);
+            sun.intensity = 1.35f;
+            sun.shadowStrength = 0.7f;
             sun.shadows = LightShadows.Soft;
             sun.transform.rotation = Quaternion.Euler(48, -35, 0);
 

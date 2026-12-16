@@ -12,7 +12,9 @@ namespace TDFH
         {
             Ensure();
             SceneManager.sceneLoaded += (s, m) => Ensure();
-            if (System.Environment.CommandLine.Contains("-autotest") && Object.FindFirstObjectByType<AutoTest>() == null)
+            // -autotest on the command line, or ?autotest in the page URL for the browser build
+            bool wanted = System.Environment.CommandLine.Contains("-autotest") || (Application.platform == RuntimePlatform.WebGLPlayer && Application.absoluteURL.Contains("autotest"));
+            if (wanted && Object.FindFirstObjectByType<AutoTest>() == null)
                 Object.DontDestroyOnLoad(new GameObject("AutoTest").AddComponent<AutoTest>().gameObject);
         }
 
@@ -30,7 +32,7 @@ namespace TDFH
     {
         float t, logT;
         int shots;
-        bool built, built2;
+        bool built;
         string dir;
         float minFps = 999, fpsAcc; int fpsN;
 
@@ -54,33 +56,28 @@ namespace TDFH
             if (gm.phase == Phase.Prep && !built && t > 6)
             {
                 built = true;
-                var order = new[] { "mg", "sniper", "mortar", "flamer", "radio", "mg", "mg", "sandbags", "spikes", "barricade" };
-                int k = 0;
-                gm.Scrap += 1500;
-                foreach (var pad in gm.Pads)
-                {
-                    if (!pad.Empty || pad.fixedPad) continue;
-                    if (pad.pos.x < -40 || pad.pos.x > 20) continue;
-                    var def = gm.Cfg.Building(order[k % order.Length]);
-                    if (def.lanePad != pad.lanePad) { def = pad.lanePad ? gm.Cfg.Building(k % 2 == 0 ? "sandbags" : "spikes") : gm.Cfg.Building("mg"); }
-                    gm.TryBuild(pad, def);
-                    k++;
-                }
-                Debug.Log($"[AUTOTEST] built {k} buildings, scrap left {gm.Scrap}");
+                Juice.BaseScale = 3f;
                 Time.timeScale = 3f;
             }
-            if (gm.phase == Phase.Defense && !built2 && gm.wave >= 4)
+            // Play honestly: spend only the Scrap and Gold the run actually earned, a little at a time, like a player would.
+            spendT -= Time.unscaledDeltaTime;
+            if (built && gm.InMatch && spendT <= 0) { spendT = 1.5f; Spend(gm); }
+            if (gm.wave != lastWave) { lastWave = gm.wave; Debug.Log($"[AUTOTEST] wave {gm.wave} start: placed {placed} upgrades {upgrades} items {gm.Hero.items.Count} scrap {gm.Scrap} gold {gm.Gold}"); }
+            // Play the hero like a person would: attack-move onto the boss, else the demon closest to the Core, else hold a lane.
+            orderT -= Time.unscaledDeltaTime;
+            if (gm.InMatch && gm.Hero != null && !gm.Hero.Dead && !gm.Hero.Stunned && orderT <= 0)
             {
-                built2 = true;
-                foreach (var b in gm.Buildings.ToArray()) if (b.CanUpgrade && gm.Scrap >= b.UpgradeCost) gm.TryUpgrade(b);
-                foreach (var it in gm.Cfg.items) if (gm.Hero.CanBuy(it)) gm.Hero.Buy(it);
-            }
-            // Keep the hero useful: stand near the front of a lane (or near the boss), and use every ability.
-            if (gm.InMatch && gm.Hero != null && !gm.Hero.Dead && !gm.Hero.Stunned && Time.frameCount % 120 == 0)
-            {
-                var hp = gm.Boss != null && gm.Boss.Alive ? gm.Boss.Pos + (gm.Core.Pos - gm.Boss.Pos).normalized * 10f
-                                                          : gm.Lanes[(int)(t / 20) % gm.Lanes.Length][3];
-                gm.Hero.SetPosition(Vector3.MoveTowards(gm.Hero.Pos, hp, 2f));
+                orderT = 0.7f;
+                Vector3 goal;
+                if (gm.Boss != null && gm.Boss.Alive) goal = gm.Boss.Pos + (gm.Core.Pos - gm.Boss.Pos).normalized * 8f;
+                else
+                {
+                    Enemy threat = null; float best = float.MaxValue;
+                    foreach (var e in Enemy.All) { float d = Geo.FlatSqr(e.Pos, gm.Core.Pos); if (d < best) { best = d; threat = e; } }
+                    if (threat != null) goal = threat.Pos + (gm.Core.Pos - threat.Pos).normalized * 4f;
+                    else { var pts = gm.Lanes[(int)(t / 30) % gm.Lanes.Length]; goal = pts[pts.Length / 2]; }
+                }
+                gm.Hero.Order(goal);
             }
             castT -= Time.unscaledDeltaTime;
             if (gm.phase == Phase.Defense && gm.Hero != null && castT <= 0)
@@ -113,6 +110,48 @@ namespace TDFH
                 Application.Quit();
                 enabled = false;
             }
+        }
+
+        // ---- honest build bot ----
+        static readonly string[] SideOrder = { "mg", "flamer", "mortar", "mg", "sniper", "flamer", "radio", "mortar", "mg", "sniper", "flamer", "mortar" };
+        static readonly string[] RoadOrder = { "spikes", "sandbags", "propane", "spikes", "barricade" };
+        float spendT, orderT;
+        int placed, placedSide, placedRoad, upgrades, lastWave = -1;
+
+        void Spend(GameManager gm)
+        {
+            // Shop: the priciest affordable item not owned yet, so the build is varied (not six pairs of boots).
+            ItemDef want = null;
+            foreach (var it in gm.Cfg.items) if (!gm.Hero.items.Contains(it) && gm.Hero.CanBuy(it) && (want == null || it.cost > want.cost)) want = it;
+            if (want != null && gm.Hero.CanBuy(want)) gm.Hero.Buy(want);
+
+            // A spread of defenses first, then alternate between new buildings and upgrades.
+            bool wantUpgrade = placed >= 10 && (placed >= 18 || upgrades * 2 < placed);
+            if (wantUpgrade)
+            {
+                Building best = null;
+                foreach (var b in gm.Buildings)
+                    if (b.CanUpgrade && b.UpgradeCost <= gm.Scrap && (best == null || b.UpgradeCost < best.UpgradeCost)) best = b;
+                if (best != null) { gm.TryUpgrade(best); upgrades++; return; }
+                if (placed >= 18) return; // save up
+            }
+
+            bool road = placed % 3 == 2;
+            var def = gm.Cfg.Building(road ? RoadOrder[placedRoad % RoadOrder.Length] : SideOrder[placedSide % SideOrder.Length]);
+            if (def == null || gm.Scrap < def.cost) return;
+            int lane = placed % gm.Lanes.Length;
+            var pts = gm.Lanes[lane];
+            var target = pts[Mathf.Min(pts.Length - 1, pts.Length * 2 / 3)]; // toward the core end of the lane
+            Pad bestPad = null; float bestD = float.MaxValue;
+            foreach (var pad in gm.Pads)
+            {
+                if (!pad.Empty || pad.fixedPad || pad.lanePad != road || pad.lane != lane) continue;
+                float d = Geo.FlatDist(pad.pos, target);
+                if (d < bestD) { bestD = d; bestPad = pad; }
+            }
+            if (bestPad == null) { placed++; return; } // no room of this kind: move on
+            gm.TryBuild(bestPad, def);
+            if (!bestPad.Empty) { placed++; if (road) placedRoad++; else placedSide++; }
         }
 
         float lastShot = -99;

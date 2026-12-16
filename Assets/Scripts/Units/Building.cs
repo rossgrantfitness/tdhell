@@ -247,6 +247,9 @@ namespace TDFH
                 DemonGrid.Query(Pos, def.aoe, hits);
                 for (int i = 0; i < hits.Count; i++) { hits[i].Knock(Geo.Flat(hits[i].Pos - Pos).normalized * 2f); hits[i].TakeDamage(Damage, this); }
                 Fx.Burst(Pos + Vector3.up, def.aoe, new Color(1f, .5f, .1f), 0.4f);
+                Juice.Kick(0.45f, 0.06f);
+                Fx.Splat(Pos, def.aoe, new Color(.13f, .1f, .1f));
+                DamageNumbers.Word(Pos + Vector3.up * 2.5f, new Color(1f, .6f, .15f), 48, "KA-BOOM!");
                 Sfx.Play(Sfx.I.boom, 0.8f);
                 Remove();
                 return;
@@ -273,6 +276,8 @@ namespace TDFH
         {
             if (isCore) { GameManager.I.OnCoreDestroyed(); return; }
             Fx.Burst(Pos + Vector3.up, 2.5f, new Color(1f, .45f, .1f), 0.5f);
+            Juice.Kick(0.3f);
+            Fx.Gibs(Pos + Vector3.up, def.color, 8, 9f, 0.4f);
             Sfx.Play(Sfx.I.boom, 0.8f);
             Remove();
         }

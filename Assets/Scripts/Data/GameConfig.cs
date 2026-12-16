@@ -101,11 +101,15 @@ namespace TDFH
     [CreateAssetMenu(menuName = "TDFH/Game Config")]
     public class GameConfig : ScriptableObject
     {
+        [Tooltip("Bumped when a code update replaces content in this asset (see MergeDefaults).")]
+        public int dataVersion;
+        public const int CurrentDataVersion = 3;
+
         [Header("Match")]
         public int startScrap = 400;
         public float coreHp = 4000;
-        public float prepTime = 75;
-        public float breakTime = 20;
+        public float prepTime = 60;
+        public float breakTime = 18;
         public float squadInterval = 30;
         public float passiveGoldPerSec = 2;
         public float sellRefund = 0.7f;
@@ -148,6 +152,24 @@ namespace TDFH
             if (waves.Count == 0) { waves = d.waves; changed = true; }
             if (bossWaves.Count == 0) { bossWaves = d.bossWaves; changed = true; }
             if (lanes.Count == 0) { lanes = d.lanes; changed = true; }
+            if (dataVersion < 2)
+            {
+                // Feel pass: comic palette for demons, swarm-sized waves, shorter prep/breaks for 10-15 minute missions.
+                foreach (var de in d.enemies) { var e = Enemy(de.id); if (e != null) e.color = de.color; }
+                waves = d.waves;
+                bossWaves = d.bossWaves;
+                prepTime = d.prepTime;
+                breakTime = d.breakTime;
+                changed = true;
+            }
+            if (dataVersion < 3)
+            {
+                // The Core's own gun was too weak to finish off the stragglers that reach it.
+                var core = Building("core"); var dc = d.Building("core");
+                if (core != null && dc != null) { core.damage = dc.damage; core.range = dc.range; core.fireInterval = dc.fireInterval; }
+                changed = true;
+            }
+            if (dataVersion != CurrentDataVersion) { dataVersion = CurrentDataVersion; changed = true; }
             DestroyImmediate(d);
             return changed;
         }
@@ -156,6 +178,7 @@ namespace TDFH
 
         public void FillDefaults()
         {
+            dataVersion = CurrentDataVersion;
             buildings = new List<TurretDef>
             {
                 new TurretDef { id="mg", name="MG Nest", desc="Fast, steady fire.", cost=100, hp=300, damage=9, range=11, fireInterval=0.18f, color=C(.55f,.5f,.35f), size=new Vector3(1.6f,1.2f,1.6f) },
@@ -169,36 +192,38 @@ namespace TDFH
                 new TurretDef { id="propane", name="Propane Mine", desc="One big explosion.", kind=BuildKind.Trap, lanePad=true, oneShot=true, cost=60, damage=240, range=1.8f, aoe=4.5f, fireInterval=0.1f, color=C(.8f,.15f,.1f), size=new Vector3(.8f,.9f,.8f) },
                 // not buildable
                 new TurretDef { id="lanetower", name="Lane Tower", kind=BuildKind.LaneTower, buildable=false, cost=250, hp=2200, damage=40, range=13, fireInterval=0.75f, pierce=0.3f, color=C(.3f,.35f,.45f), size=new Vector3(2.2f,5f,2.2f) },
-                new TurretDef { id="core", name="Enclave Core", kind=BuildKind.Core, buildable=false, cost=0, hp=4000, damage=25, range=12, fireInterval=0.5f, color=C(.6f,.7f,.85f), size=new Vector3(6f,3f,6f) },
+                new TurretDef { id="core", name="Enclave Core", kind=BuildKind.Core, buildable=false, cost=0, hp=4000, damage=80, range=13, fireInterval=0.4f, color=C(.6f,.7f,.85f), size=new Vector3(6f,3f,6f) },
                 new TurretDef { id="fieldturret", name="Field Turret", buildable=false, cost=0, hp=200, damage=10, range=10, fireInterval=0.2f, color=C(.7f,.55f,.2f), size=new Vector3(1f,1f,1f) },
             };
 
             enemies = new List<EnemyDef>
             {
-                new EnemyDef { id="possessed", name="Possessed", hp=90, speed=2.4f, damage=12, attackInterval=1.1f, range=1f, aggro=6, xp=6, gold=2, scrap=2, color=C(.45f,.5f,.4f), size=new Vector3(.8f,1.6f,.8f) },
-                new EnemyDef { id="imp", name="Imp", hp=45, speed=3.6f, damage=9, attackInterval=1.4f, range=8, aggro=10, ranged=true, xp=8, gold=3, scrap=2, color=C(.85f,.25f,.12f), size=new Vector3(.7f,1f,.7f) },
-                new EnemyDef { id="hound", name="Hellhound", hp=70, speed=7.5f, damage=14, attackInterval=.8f, range=1, aggro=3, runner=true, xp=10, gold=4, scrap=3, color=C(.4f,.05f,.05f), size=new Vector3(.6f,.7f,1.5f) },
-                new EnemyDef { id="brute", name="Brute", hp=700, speed=1.9f, damage=45, attackInterval=1.6f, range=1.4f, aggro=7, armor=.5f, xp=40, gold=15, scrap=10, color=C(.3f,.15f,.12f), size=new Vector3(1.8f,2.6f,1.8f) },
-                new EnemyDef { id="siege", name="Siegebreaker", hp=1100, speed=1.6f, damage=60, attackInterval=2.2f, range=1.8f, aggro=14, siege=true, armor=.3f, xp=60, gold=20, scrap=15, color=C(.35f,.25f,.15f), size=new Vector3(2.4f,2.2f,2.8f) },
-                new EnemyDef { id="knight", name="Hell Knight", hp=2600, speed=2.2f, damage=70, attackInterval=1.3f, range=1.6f, aggro=9, armor=.35f, elite=true, xp=200, gold=60, scrap=40, embers=1, color=C(.12f,.08f,.08f), size=new Vector3(1.3f,3.4f,1.3f) },
-                new EnemyDef { id="butcher", name="The Butcher", hp=16000, speed=2.0f, damage=90, attackInterval=1.6f, range=2.2f, aggro=10, armor=.3f, boss=true, xp=1500, gold=400, scrap=300, embers=10, color=C(.58f,.32f,.29f), size=new Vector3(3.4f,5f,3f) },
+                // Each demon type gets its own clear hue so threats read at a glance in a swarm.
+                new EnemyDef { id="damned", name="Damned Soul", hp=22, speed=3.3f, damage=4, attackInterval=.9f, range=.9f, aggro=4, xp=1.5f, gold=.4f, scrap=.4f, color=C(.98f,.66f,.55f), size=new Vector3(.55f,.95f,.55f) },
+                new EnemyDef { id="possessed", name="Possessed", hp=90, speed=2.4f, damage=12, attackInterval=1.1f, range=1f, aggro=6, xp=6, gold=2, scrap=2, color=C(.52f,.8f,.38f), size=new Vector3(.8f,1.6f,.8f) },
+                new EnemyDef { id="imp", name="Imp", hp=45, speed=3.6f, damage=9, attackInterval=1.4f, range=8, aggro=10, ranged=true, xp=8, gold=3, scrap=2, color=C(.98f,.2f,.14f), size=new Vector3(.7f,1f,.7f) },
+                new EnemyDef { id="hound", name="Hellhound", hp=70, speed=7.5f, damage=14, attackInterval=.8f, range=1, aggro=3, runner=true, xp=10, gold=4, scrap=3, color=C(1f,.5f,.08f), size=new Vector3(.6f,.7f,1.5f) },
+                new EnemyDef { id="brute", name="Brute", hp=700, speed=1.9f, damage=45, attackInterval=1.6f, range=1.4f, aggro=7, armor=.5f, xp=40, gold=15, scrap=10, color=C(.58f,.32f,.78f), size=new Vector3(1.8f,2.6f,1.8f) },
+                new EnemyDef { id="siege", name="Siegebreaker", hp=1100, speed=1.6f, damage=60, attackInterval=2.2f, range=1.8f, aggro=14, siege=true, armor=.3f, xp=60, gold=20, scrap=15, color=C(.45f,.55f,.7f), size=new Vector3(2.4f,2.2f,2.8f) },
+                new EnemyDef { id="knight", name="Hell Knight", hp=2600, speed=2.2f, damage=70, attackInterval=1.3f, range=1.6f, aggro=9, armor=.35f, elite=true, xp=200, gold=60, scrap=40, embers=1, color=C(.2f,.16f,.22f), size=new Vector3(1.3f,3.4f,1.3f) },
+                new EnemyDef { id="butcher", name="The Butcher", hp=16000, speed=2.0f, damage=90, attackInterval=1.6f, range=2.2f, aggro=10, armor=.3f, boss=true, xp=1500, gold=400, scrap=300, embers=10, color=C(.9f,.55f,.48f), size=new Vector3(3.4f,5f,3f) },
             };
 
             // Mission 1-B: The Butcher. Shorter; the boss arrives in the last wave with an escort.
             bossWaves = new List<WaveDef>();
             int[][] bw =
             {
-                //     possessed imp hound brute siege knight butcher
-                new[] { 20,      10,  0,    0,    0,    0,     0 },
-                new[] { 25,      12,  6,    1,    0,    0,     0 },
-                new[] { 30,      14,  9,    2,    0,    1,     0 },
-                new[] { 30,      15,  9,    3,    1,    1,     0 },
-                new[] { 40,      16, 10,    2,    1,    1,     1 },
+                //     damned possessed imp hound brute siege knight butcher
+                new[] { 50,    16,      8,  0,    0,    0,    0,     0 },
+                new[] { 70,    20,     10,  6,    1,    0,    0,     0 },
+                new[] { 90,    24,     12,  8,    2,    0,    1,     0 },
+                new[] { 100,   26,     13,  9,    3,    1,    1,     0 },
+                new[] { 130,   30,     14, 10,    2,    1,    1,     1 },
             };
-            string[] ids = { "possessed", "imp", "hound", "brute", "siege", "knight", "butcher" };
+            string[] ids = { "damned", "possessed", "imp", "hound", "brute", "siege", "knight", "butcher" };
             for (int n = 0; n < bw.Length; n++)
             {
-                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.33f, 0.2f, n / 4f), hellstorm = n == bw.Length - 1 };
+                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.15f, 0.09f, n / 4f), hellstorm = n == bw.Length - 1 };
                 for (int k = 0; k < ids.Length; k++) if (bw[n][k] > 0) w.groups.Add(new SpawnGroup { enemyId = ids[k], count = bw[n][k] });
                 bossWaves.Add(w);
             }
@@ -206,11 +231,13 @@ namespace TDFH
             waves = new List<WaveDef>();
             for (int n = 1; n <= 10; n++)
             {
-                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.35f, 0.16f, (n - 1) / 9f), hellstorm = n == 10 };
+                // Swarm-sized: ~60 demons in wave 1 up to ~400 in the Hellstorm, mostly cheap Damned Souls (AoE towers shine).
+                var w = new WaveDef { spawnInterval = Mathf.Lerp(0.16f, 0.07f, (n - 1) / 9f), hellstorm = n == 10 };
                 float m = n == 10 ? 1.5f : 1f;
                 void Add(string id, int count) { count = Mathf.RoundToInt(count * m); if (count > 0) w.groups.Add(new SpawnGroup { enemyId = id, count = count }); }
-                Add("possessed", 10 + 5 * n);
-                Add("imp", 4 + 3 * n);
+                Add("damned", 30 + 14 * n);
+                Add("possessed", 8 + 4 * n);
+                Add("imp", 3 + 2 * n);
                 Add("hound", n >= 3 ? 3 * (n - 2) : 0);
                 Add("brute", n >= 4 ? n - 3 : 0);
                 Add("siege", n >= 6 ? n - 5 : 0);

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tower Defense Force: Hell</title>
+<meta name="claude:search" content="A playable browser build of Tower Defense Force: Hell, a comic-style hero lane-defense game. Hold the line against swarms of demons pouring out of hell gates by building turrets, walls and traps while your hero fights, levels up and uses abilities. Similar to Bloons-style tower defense mixed with MOBA lanes and horde survival.">
+<style>
+html,body{margin:0;height:100%;background:#1a0f0c;overflow:hidden;font:16px/1.4 system-ui,sans-serif;color:#f4e6d8}
+#unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;background:#2a1712;outline:none}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#5a2414,#1a0f0c 70%)}
+#load h1{margin:0;font-size:clamp(28px,5vw,52px);line-height:1.05;letter-spacing:.02em;color:#ff7a2a;text-shadow:3px 3px 0 #2a0c06}
+#load h1 b{color:#e0281a}
+#bar{width:min(480px,80vw);height:16px;border:3px solid #2a0c06;background:#3b1a10;border-radius:4px;overflow:hidden}
+#fill{height:100%;width:0;background:#ffb030;transition:width .2s}
+#msg{font-size:14px;opacity:.85;text-align:center;max-width:80vw}
+#fs{position:fixed;right:10px;bottom:10px;z-index:2;padding:8px 12px;font:600 13px system-ui,sans-serif;color:#f4e6d8;background:#00000088;border:1px solid #ffffff44;border-radius:6px;cursor:pointer}
+#fs:hover{background:#000000cc}
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="load">
+  <h1>TOWER DEFENSE FORCE<b>: HELL</b></h1>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="msg">Loading… (the first visit downloads about 18 MB)</div>
+</div>
+<button id="fs" type="button" hidden>Fullscreen</button>
+<script src="Build/{{{ LOADER_FILENAME }}}"></script>
+<script>
+{
+  const canvas = document.getElementById("unity-canvas");
+  const fill = document.getElementById("fill"), msg = document.getElementById("msg"), load = document.getElementById("load"), fs = document.getElementById("fs");
+  // Right-click moves the hero, so the browser's context menu must stay out of the way.
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent))
+    msg.textContent = "Heads up: this game needs a mouse and keyboard (or a gamepad). Loading anyway…";
+  createUnityInstance(canvas, {
+    arguments: [],
+    dataUrl: "Build/{{{ DATA_FILENAME }}}",
+    frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+    codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if MEMORY_FILENAME
+    memoryUrl: "Build/{{{ MEMORY_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+    symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+    autoSyncPersistentDataPath: true,
+  }, p => { fill.style.width = Math.round(p * 100) + "%"; })
+  .then(inst => {
+    load.remove();
+    fs.hidden = false;
+    fs.addEventListener("click", () => { try { inst.SetFullscreen(1); } catch (e) {} canvas.focus(); });
+    canvas.focus();
+  })
+  .catch(err => { msg.textContent = "The game could not start: " + err; fill.style.background = "#e0281a"; });
+}
+</script>
+</body>
+</html>

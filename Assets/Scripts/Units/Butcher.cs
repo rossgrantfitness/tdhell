@@ -214,7 +214,10 @@ namespace TDFH
         {
             Fx.Burst(Pos + Vector3.up * 2.5f, 7f, new Color(1f, .5f, .15f), 1f);
             Fx.Ring(Pos, 14f, Blood, 1.2f);
-            CameraRig.I?.Shake(1f);
+            Juice.HitStop(0.35f);
+            CameraRig.I?.Shake(1.2f);
+            Fx.Gibs(Chest, def.color, 24, 14f, 0.6f);
+            DamageNumbers.Word(Chest + Vector3.up * 3f, new Color(1f, .85f, .2f), 64, "BUTCHERED!");
             if (GameManager.I.Boss == this) GameManager.I.Boss = null;
             base.Die(killer);
         }

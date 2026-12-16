@@ -53,7 +53,7 @@ namespace TDFH
             System.Action<Vector3, Unit> onLand = null;
             if (ricochet) onLand = (p, hit) => Ricochet(p, hit, dmg * 0.7f);
             GameManager.I.Proj.Fire(Muzzle, t, t.Chest, 34f, 0.25f, dmg, 0, Team.Player, this, Steel, ricochet ? 0.3f : 0.2f, Pierce, 0, 0, onLand, true);
-            Sfx.Play(Sfx.I.hit, 0.35f, 0.05f);
+            Sfx.Play(Sfx.I.whoosh, 0.3f, 0.04f);
         }
 
         void Ricochet(Vector3 p, Unit from, float dmg)
@@ -96,7 +96,7 @@ namespace TDFH
                             if (++n >= 2) break;
                         }
                     }
-                    Sfx.Play(Sfx.I.shot, 0.5f);
+                    Sfx.Play(Sfx.I.whoosh, 0.8f, 0, 0.12f);
                     return true;
                 }
                 case 1: // Molotov

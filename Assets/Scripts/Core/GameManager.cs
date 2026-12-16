@@ -22,7 +22,9 @@ namespace TDFH
         public int wave;             // waves started (1-based for display)
         public float timer;
         public int Scrap, Gold;
-        float goldFrac;
+        float goldFrac, killGoldFrac, killScrapFrac;
+        /// <summary>Spawning pauses while this many demons are alive, to protect the frame rate.</summary>
+        public const int MaxAlive = 420;
         public int kills, eliteKills, embersEarned;
         public int mission;          // 0 = 1-1 Hold the Line, 1 = 1-B The Butcher
         public Enemy Boss;
@@ -49,7 +51,7 @@ namespace TDFH
         public List<TurretDef> Buildables;
 
         // Shop / pause
-        public bool shopOpen, paused, showHelp;
+        public bool shopOpen, paused, showHelp, showFps;
         public int shopIndex;
 
         // Announcements
@@ -96,6 +98,9 @@ namespace TDFH
             var heroArg = Arg("-hero"); if (heroArg != null) Meta.selectedHero = heroArg == "vex" ? 1 : 0;
             var missionArg = Arg("-mission"); if (missionArg != null) Meta.selectedMission = missionArg == "boss" ? 1 : 0;
             mission = MissionUnlocked(Meta.selectedMission) || missionArg != null ? Meta.selectedMission : 0;
+            var controlsArg = Arg("-controls"); if (controlsArg != null) Meta.controlScheme = controlsArg == "wasd" ? 1 : 0;
+            DamageNumbers.Clear();
+            if (GetComponent<Juice>() == null) gameObject.AddComponent<Juice>();
             if (FindFirstObjectByType<Sfx>() == null) new GameObject("Sfx").AddComponent<Sfx>();
             if (FindFirstObjectByType<Fx>() == null) new GameObject("Fx").AddComponent<Fx>();
             if (FindFirstObjectByType<HUD>() == null) gameObject.AddComponent<HUD>();
@@ -181,8 +186,8 @@ namespace TDFH
                 goldFrac += Cfg.passiveGoldPerSec * dt;
                 if (goldFrac >= 1) { int g = (int)goldFrac; Gold += g; goldFrac -= g; }
 
-                spawnTimer -= dt;
-                while (spawnTimer <= 0 && spawnQueue.Count > 0)
+                spawnTimer = Mathf.Max(spawnTimer - dt, -0.5f); // no burst-spawning after a cap stall
+                while (spawnTimer <= 0 && spawnQueue.Count > 0 && Enemy.All.Count < MaxAlive)
                 {
                     spawnTimer += spawnInterval;
                     var e = spawnQueue[spawnQueue.Count - 1];
@@ -208,7 +213,7 @@ namespace TDFH
 
             DemonGrid.Rebuild();
             var all = Enemy.All;
-            for (int i = all.Count - 1; i >= 0; i--) { if (i < all.Count) all[i].Tick(dt); }
+            for (int i = all.Count - 1; i >= 0; i--) { if (i < all.Count) all[i].Frame(dt); }
             for (int i = Squads.Count - 1; i >= 0; i--) { if (i < Squads.Count) Squads[i].Tick(dt); }
             for (int i = Buildings.Count - 1; i >= 0; i--) { if (i < Buildings.Count && phase != Phase.Defeat) Buildings[i].Tick(dt); }
             Proj.Tick(dt);
@@ -265,8 +270,11 @@ namespace TDFH
                 }
                 else Announce($"{e.def.name.ToUpper()} IS DEAD", 4f);
             }
-            Scrap += Mathf.RoundToInt(e.def.scrap);
-            Gold += Mathf.RoundToInt(e.def.gold * (killer is Hero ? 1.5f : 1f));
+            // Fractional rewards add up, so swarm fodder worth 0.4 Scrap each still pays out.
+            killScrapFrac += e.def.scrap;
+            int s = (int)killScrapFrac; Scrap += s; killScrapFrac -= s;
+            killGoldFrac += e.def.gold * (killer is Hero ? 1.5f : 1f);
+            int g = (int)killGoldFrac; Gold += g; killGoldFrac -= g;
             if (Hero != null) Hero.AddXp(e.def.xp);
         }
 
@@ -300,16 +308,19 @@ namespace TDFH
         /// <summary>Briefing-screen choices are saved and the scene reloads so the map, hero and waves match.</summary>
         public void SelectHero(int h) { if (Meta.selectedHero == h) return; Meta.selectedHero = h; Meta.Save(); Restart(); }
         public void SelectMission(int m) { if (Meta.selectedMission == m || !MissionUnlocked(m)) return; Meta.selectedMission = m; Meta.Save(); Restart(); }
+        public void ToggleControls() { Meta.controlScheme = Meta.controlScheme == 1 ? 0 : 1; Meta.Save(); if (Hero != null) Hero.attackMovePending = false; }
+        public string ControlsName => Meta.controlScheme == 1 ? "WASD + mouse aim" : "Right-click (MOBA)";
 
         public void Restart()
         {
-            Time.timeScale = 1;
+            Time.timeScale = Juice.BaseScale;
             UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
         }
 
         void HandleGlobalKeys()
         {
             if (Inp.Down(Key.F1)) showHelp = !showHelp;
+            if (Inp.Down(Key.F3)) showFps = !showFps;
             if (phase == Phase.Briefing)
             {
                 if (Inp.Down(Key.Enter) || Inp.PadDown(p => p.startButton) || Inp.PadDown(p => p.buttonSouth)) Deploy();
@@ -340,7 +351,7 @@ namespace TDFH
         public void SetPaused(bool p)
         {
             paused = p;
-            Time.timeScale = p ? 0 : 1;
+            Time.timeScale = p ? 0 : Juice.BaseScale;
         }
 
         // ---------------- Building ----------------

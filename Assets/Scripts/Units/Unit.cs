@@ -161,6 +161,7 @@ namespace TDFH
             {
                 Fx.Burst(p.to, p.aoe * 0.6f, p.c, 0.3f);
                 if (!p.quiet) Sfx.Play(Sfx.I ? Sfx.I.boom : null, 0.5f, 0.08f);
+                if (p.aoe >= 2.5f) { Fx.Splat(p.to, p.aoe * 0.8f, new Color(.13f, .1f, .1f)); if (p.team == Team.Player) Juice.Kick(Mathf.Min(0.3f, p.aoe * 0.06f)); } // scorch + kick
                 if (p.team == Team.Player)
                 {
                     DemonGrid.Query(p.to, p.aoe, hits);

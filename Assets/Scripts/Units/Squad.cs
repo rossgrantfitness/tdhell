@@ -32,6 +32,8 @@ namespace TDFH
             Prim.Make(PrimitiveType.Capsule, s.body, new Vector3(0, 0.85f, 0), new Vector3(0.6f, 0.85f, 0.6f), def.color, false, false);
             Prim.Make(PrimitiveType.Sphere, s.body, new Vector3(0, 1.85f, 0), Vector3.one * 0.42f, new Color(.85f, .7f, .55f), false, false);
             Prim.Make(PrimitiveType.Cube, s.body, new Vector3(0.25f, 1.1f, 0.45f), new Vector3(0.1f, 0.12f, 0.9f), new Color(.12f, .12f, .12f), false, false);
+            Prim.Make(PrimitiveType.Sphere, s.body, new Vector3(0, 2.0f, 0), new Vector3(0.5f, 0.25f, 0.5f), new Color(.35f, .5f, .3f), false, false); // helmet
+            Baker.Bake(s.body, "squad_" + def.name);
             s.RegisterPlayer();
             GameManager.I.Squads.Add(s);
             return s;

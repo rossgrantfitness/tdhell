@@ -11,21 +11,41 @@ namespace TDFH
         public int supplies, embers, runs, wins, bestWave, bestLevel;
         public int upScrap, upCore, upSquad, upTurret, upHero;
         public int selectedHero, selectedMission, bossKills, bossWins;
+        public int controlScheme;   // 0 = right-click (MOBA), 1 = WASD + mouse aim
 
         // Automated test runs keep their own save so they never touch the player's progress.
         static string FilePath => Path.Combine(Application.persistentDataPath,
             Environment.CommandLine.Contains("-autotest") ? "save_autotest.json" : "save.json");
 
+        // In the browser there is no save folder: progress lives in the browser's own storage (PlayerPrefs -> IndexedDB).
+        const string WebKey = "tdfh_save";
+
         public static MetaSave Load()
         {
-            try { if (File.Exists(FilePath)) return JsonUtility.FromJson<MetaSave>(File.ReadAllText(FilePath)) ?? new MetaSave(); }
+            try
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                var json = PlayerPrefs.GetString(WebKey, "");
+                if (json.Length > 0) return JsonUtility.FromJson<MetaSave>(json) ?? new MetaSave();
+#else
+                if (File.Exists(FilePath)) return JsonUtility.FromJson<MetaSave>(File.ReadAllText(FilePath)) ?? new MetaSave();
+#endif
+            }
             catch (Exception e) { Debug.LogWarning("Save load failed: " + e.Message); }
             return new MetaSave();
         }
 
         public void Save()
         {
-            try { File.WriteAllText(FilePath, JsonUtility.ToJson(this, true)); }
+            try
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                PlayerPrefs.SetString(WebKey, JsonUtility.ToJson(this));
+                PlayerPrefs.Save();
+#else
+                File.WriteAllText(FilePath, JsonUtility.ToJson(this, true));
+#endif
+            }
             catch (Exception e) { Debug.LogWarning("Save failed: " + e.Message); }
         }
 

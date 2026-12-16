@@ -6,7 +6,8 @@ namespace TDFH
     /// <summary>Immediate-mode HUD laid out on a virtual 1920x1080 canvas. Placeholder until real UI art exists.</summary>
     public class HUD : MonoBehaviour
     {
-        const float VW = 1920, VH = 1080;
+        const float VW = 1920;
+        static float VH = 1080; // virtual height: 1080, or taller on windows narrower than 16:9
         static readonly List<Rect> uiRects = new List<Rect>();
         static float scale = 1;
         static bool fullscreenUI;
@@ -31,6 +32,8 @@ namespace TDFH
         {
             var gm = GameManager.I;
             if (gm != null) MapBuilder.PaintPads(gm);
+            if (gm != null && !gm.paused) DamageNumbers.Tick(Time.unscaledDeltaTime * Mathf.Min(Juice.BaseScale, 1.5f));
+            fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(Time.unscaledDeltaTime, 1e-4f), 0.05f);
         }
 
         void Styles()
@@ -68,12 +71,14 @@ namespace TDFH
             var gm = GameManager.I;
             if (gm == null) return;
             Styles();
-            scale = Screen.height / VH;
+            // Fit a 1920x1080 virtual canvas inside the window (narrow browser windows scale by width instead).
+            scale = Mathf.Min(Screen.height / 1080f, Screen.width / VW);
+            VH = Screen.height / scale;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1));
             if (Event.current.type == EventType.Layout) { uiRects.Clear(); fullscreenUI = false; }
             float vw = Screen.width / scale; // virtual width (aspect aware)
 
-            if (Event.current.type == EventType.Repaint && gm.InMatch) WorldBars(gm);
+            if (Event.current.type == EventType.Repaint && gm.InMatch) { WorldBars(gm); DamageText(); }
 
             if (gm.phase == Phase.Briefing) { Briefing(gm, vw); return; }
 
@@ -96,6 +101,7 @@ namespace TDFH
             if (gm.phase == Phase.Victory || gm.phase == Phase.Defeat) Debrief(gm, vw);
             if (gm.paused) Pause(gm, vw);
             if (gm.showHelp) Help(vw);
+            if (gm.showFps) GUI.Label(new Rect(vw - 330, 70, 320, 30), $"<b>{fpsSmooth:0} FPS</b>  ·  {Enemy.All.Count} demons  <size=14>(F3)</size>", label);
         }
 
         // ---------- in-world health bars ----------
@@ -114,6 +120,7 @@ namespace TDFH
             foreach (var e in Enemy.All)
             {
                 if (e.def.boss) continue; // has its own big bar at the top
+                if (e.def.hp < 40) continue; // swarm fodder dies in a hit or two; bars would just be noise
                 if (e.hp < e.maxHp || e.def.elite) Draw(e, e.def.elite ? new Color(1f, .5f, 0f) : new Color(.85f, .15f, .1f), e.def.elite ? 90 : Mathf.Clamp(e.maxHp / 8f, 26, 60));
             }
             foreach (var u in Unit.Players)
@@ -121,6 +128,39 @@ namespace TDFH
                 if (!u.Alive) continue;
                 if (u is Hero) Draw(u, new Color(.3f, .95f, .4f), 70);
                 else if (u.hp < u.maxHp || u is Building b && (b.isCore || b.def.kind == BuildKind.LaneTower)) Draw(u, new Color(.3f, .7f, 1f), u is Building bb && bb.isCore ? 140 : u is Squad ? 26 : 50);
+            }
+        }
+
+        // ---------- floating damage numbers / comic words ----------
+        GUIStyle dmgStyle;
+        float fpsSmooth = 60;
+        static readonly Vector2[] InkOffsets = { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1), new Vector2(1, 1) };
+
+        void DamageText()
+        {
+            var cam = Camera.main;
+            if (cam == null || DamageNumbers.List.Count == 0) return;
+            if (dmgStyle == null) dmgStyle = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = false, wordWrap = false };
+            var baseMatrix = GUI.matrix;
+            foreach (var n in DamageNumbers.List)
+            {
+                float t = n.t;
+                var sp = cam.WorldToScreenPoint(n.pos + Vector3.up * (n.text != null ? t * 1.2f : t * 2.2f));
+                if (sp.z < 0) continue;
+                float x = sp.x / scale + n.jitter * t, y = (Screen.height - sp.y) / scale;
+                float pop = t < 0.08f ? Mathf.Lerp(1.8f, 1f, t / 0.08f) : 1f;
+                float fadeFrom = DamageNumbers.Life * 0.6f;
+                float a = t > fadeFrom ? 1 - (t - fadeFrom) / (DamageNumbers.Life - fadeFrom) : 1;
+                dmgStyle.fontSize = Mathf.RoundToInt(n.size * pop);
+                var r = new Rect(x - 200, y - 50, 400, 100);
+                string s = n.Label();
+                if (n.text != null) GUIUtility.RotateAroundPivot(n.jitter * 0.5f, new Vector2(x * scale, y * scale));
+                float o = Mathf.Max(2f, n.size * pop / 11f);
+                dmgStyle.normal.textColor = new Color(.08f, .03f, .05f, a);
+                foreach (var d in InkOffsets) GUI.Label(new Rect(r.x + d.x * o, r.y + d.y * o, r.width, r.height), s, dmgStyle);
+                dmgStyle.normal.textColor = new Color(n.color.r, n.color.g, n.color.b, a);
+                GUI.Label(r, s, dmgStyle);
+                GUI.matrix = baseMatrix;
             }
         }
 
@@ -179,7 +219,7 @@ namespace TDFH
                 if (i < h.items.Count) GUI.Label(ir, $"<size=12>{h.items[i].name}</size>", new GUIStyle(small) { fontSize = 12, alignment = TextAnchor.MiddleCenter });
             }
             // abilities
-            string[] keys = { "Q", "W", "E", "R" };
+            var keys = Hero.KeyNames;
             for (int i = 0; i < 4; i++)
             {
                 var ar = new Rect(r.x + 370 + i * 96, r.y + 14, 88, 140);
@@ -315,8 +355,15 @@ namespace TDFH
             GUI.Label(new Rect(e.x + 20, e.y + 430, 860, 80), $"<color=#88aacc>RADIO LOG {unlocked}/{MetaSave.RadioLogs.Length}</color>  <size=15>{MetaSave.RadioLogs[unlocked - 1]}</size>", small);
 
             if (Btn(new Rect(vw / 2 - 200, 790, 400, 80), "<size=34><b>DEPLOY</b></size>\n<size=15>Enter / Start</size>")) gm.Deploy();
-            GUI.Label(new Rect(80, 900, vw - 160, 140), "<size=17>RMB move / attack · A + LMB attack-move · Q W E R abilities · B build · 1-9 place · U upgrade · X sell · P shop · Tab map · Scroll zoom · MMB rotate · Space start wave · Esc pause · F1 help\nGamepad: L-stick move · RT attack · X Y B RB abilities · D-pad Up build · <> choose · A place · Start shop · R-stick camera · Select start wave</size>", small);
+            var cr = new Rect(vw / 2 + 230, 800, 360, 60);
+            Outline(cr, new Color(.4f, .8f, 1f), 2);
+            if (Btn(cr, $"<b>CONTROLS:</b> {gm.ControlsName}\n<size=14>click to switch</size>")) gm.ToggleControls();
+            GUI.Label(new Rect(80, 900, vw - 160, 140), "<size=17>" + ControlsLine(gm) + "\nGamepad: L-stick move · RT attack · X Y B RB abilities · D-pad Up build · <> choose · A place · Start shop · R-stick camera · Select start wave</size>", small);
         }
+
+        static string ControlsLine(GameManager gm) => gm.Meta.controlScheme == 1
+            ? "WASD move · aim with the mouse (auto-fires at the demon nearest the cursor) · LMB focus a target · Q E F R abilities · B build · 1-9 place · U upgrade · X sell · P shop · Tab map · Scroll zoom · MMB rotate · Space start wave · Esc pause · F1 help"
+            : "RMB move / attack · A + LMB attack-move · Q W E R abilities · B build · 1-9 place · U upgrade · X sell · P shop · Tab map · Scroll zoom · MMB rotate · Space start wave · Esc pause · F1 help";
 
         void Debrief(GameManager gm, float vw)
         {
@@ -339,13 +386,16 @@ namespace TDFH
         {
             fullscreenUI = true;
             Fill(new Rect(0, 0, vw, VH), new Color(0, 0, 0, 0.6f));
-            var r = new Rect(vw / 2 - 220, 330, 440, 360);
+            var r = new Rect(vw / 2 - 220, 300, 440, 430);
             PanelRect(r);
             GUI.Label(new Rect(r.x, r.y + 20, r.width, 60), "PAUSED", huge);
             if (Btn(new Rect(r.x + 40, r.y + 110, 360, 60), "<b>Resume</b>")) gm.SetPaused(false);
-            if (Btn(new Rect(r.x + 40, r.y + 180, 360, 60), "<b>Abandon mission</b> (back to Enclave)")) gm.Restart();
-            if (Btn(new Rect(r.x + 40, r.y + 250, 360, 60), "<b>Quit game</b>")) Application.Quit();
+            if (Btn(new Rect(r.x + 40, r.y + 180, 360, 60), $"<b>Controls:</b> {gm.ControlsName}\n<size=14>click to switch</size>")) gm.ToggleControls();
+            if (Btn(new Rect(r.x + 40, r.y + 250, 360, 60), "<b>Abandon mission</b> (back to Enclave)")) gm.Restart();
+            if (Application.platform != RuntimePlatform.WebGLPlayer && Btn(new Rect(r.x + 40, r.y + 320, 360, 60), "<b>Quit game</b>")) Application.Quit();
         }
+
+        static string K(int i) => Hero.KeyNames[i];
 
         void Help(float vw)
         {
@@ -354,9 +404,11 @@ namespace TDFH
             GUI.Label(new Rect(r.x + 24, r.y + 16, 850, 40), "<b>HOW TO HOLD THE LINE</b>  <size=16>(F1 to close)</size>", big);
             GUI.Label(new Rect(r.x + 24, r.y + 70, 850, 680),
                 "<color=#ffaa55>Goal</color>: keep the Enclave Core (left) alive. Demons pour out of the two hell gates (right) along the roads.\n\n" +
-                "<color=#ffaa55>Your hero</color>: right-click to move, right-click a demon to attack it. Press A then left-click to attack-move. Heroes auto-attack when standing still. Ultimates (R) unlock at level 25.\n" +
-                "  <b>Gunny</b>  Q Weapon Swap (Shotgun / Rifle / LMG) · W Field Turret · E Frag Out · R Danger Close. Turrets near him fire 15% faster.\n" +
-                "  <b>Vex</b>  Q Fan of Knives · W Molotov (burning ground) · E Tumble (dash, next knife empowered) · R Thousand Cuts. Every 3rd knife ricochets.\n" +
+                (GameManager.I != null && GameManager.I.Meta.controlScheme == 1
+                    ? "<color=#ffaa55>Your hero</color> (WASD scheme): WASD to move, the hero fires on the move at the demon nearest your cursor. Left-click a demon to focus it. Abilities on Q E F R (aimed at the cursor). Ultimates unlock at level 25. Switch schemes in the pause menu.\n"
+                    : "<color=#ffaa55>Your hero</color>: right-click to move, right-click a demon to attack it. Press A then left-click to attack-move. Heroes auto-attack when standing still. Ultimates (R) unlock at level 25. Prefer WASD? Switch in the pause menu.\n") +
+                $"  <b>Gunny</b>  {K(0)} Weapon Swap (Shotgun / Rifle / LMG) · {K(1)} Field Turret · {K(2)} Frag Out · {K(3)} Danger Close. Turrets near him fire 15% faster.\n" +
+                $"  <b>Vex</b>  {K(0)} Fan of Knives · {K(1)} Molotov (burning ground) · {K(2)} Tumble (dash, next knife empowered) · {K(3)} Thousand Cuts. Every 3rd knife ricochets.\n" +
                 "<color=#ffaa55>The Butcher</color>: a red line is his hook: sidestep it. Don't stand next to him when the red ring appears.\n\n" +
                 "<color=#ffaa55>Building</color>: click a pad, then pick with 1-9. Side pads take turrets, road pads take walls and traps.\n" +
                 "  Walls stop the horde. Siegebreakers wreck them. Hellhounds sprint past everything but walls.\n" +

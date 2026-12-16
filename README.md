@@ -5,6 +5,12 @@ Unity 6 (6000.7.0f1, URP) prototype of the game in the manifest. It covers miles
 ## Play it
 
 - **Built game:** `Builds/Windows/TowerDefenseForceHell.exe`
+- **In a browser:**
+  1. Build with **TDFH → Build Web (WebGL)** (output in `Builds/WebGL`).
+  2. Run `Tools/prepare-web.ps1`. It adds a plain copy of the engine script so the page also runs where scripts from `blob:` URLs are blocked.
+  3. Run `Tools/serve-webgl.ps1` and open http://127.0.0.1:8090/.
+
+  The build is gzip-compressed with in-browser decompression, so `Builds/WebGL` also works uploaded as-is to any static host (GitHub Pages, itch.io). For a host that only serves standard web file types (such as a Claude artifact), `Tools/pack-web-artifact.ps1` writes `Builds/WebGL-artifact`, with the game data as base64 `.txt` files. Progress is saved in the browser. Desktop browsers only.
 - **In the editor:** open this folder in Unity Hub, open `Assets/Scenes/Main.unity` and press Play.
 - **Rebuild:** use the menu **TDFH → Build Windows**.
 
@@ -19,6 +25,7 @@ Unity 6 (6000.7.0f1, URP) prototype of the game in the manifest. It covers miles
 | 5 Match systems | Levels 1–100 (rank-ups every 5, ult at 25/50/75, Ascended at 100), Gold, 11-item shop with 6 slots, 10 waves ending in the Hellstorm |
 | 6 Vertical slice (mostly) | **Vex** (Ricochet passive, Q Fan of Knives, W Molotov, E Tumble, R Thousand Cuts). **Mission 1-B: The Butcher** (meat hook that drags heroes into the horde, cleaver slam, calls the horde at 66% and 33%, enrages below 40%). Possessed, Imp, Hellhound, Brute, Siegebreaker + Hell Knight elite (aura). Not done: procedural layouts |
 | 7 Hub and meta (partial) | Enclave screen with 5 permanent upgrades (Supplies / Embers), JSON save, radio-log story unlocks, run modifiers (Blood Moon, Low Scrap, Elite Surge, Ash Fog) |
+| Feel + readability pass | Comic look: cel shading, ink outlines (full-screen pass), bright palette, bloom. Hit flash and squash, hit-stop and screen shake on big kills, floating damage numbers and comic words, gibs and blood splats, layered procedural sound with variations. Swarms of hundreds (new Damned Soul fodder; demons merged into one mesh each). WASD + mouse-aim control scheme. Browser (WebGL) build |
 
 ## Tuning (no code)
 
@@ -35,15 +42,18 @@ Pick both on the briefing screen:
 
 ## Controls
 
-| Action | Mouse and keyboard | Gamepad |
-| --- | --- | --- |
-| Move / attack | Right-click (on a demon to attack); A + left-click to attack-move; S to stop | Left stick, RT |
-| Abilities | Q W E R | X Y B RB |
-| Build | B, click a pad, 1–9; U upgrade; X sell | D-pad up; left/right to choose; A to place; D-pad down to sell |
-| Shop | P | Start |
-| Camera | Scroll to zoom, middle-drag to rotate, hold Tab for the map | Right stick; click left stick for the map |
-| Start wave early | Space | Select |
-| Pause / help | Esc / F1 | |
+Two mouse-and-keyboard schemes. Switch on the briefing screen or in the pause menu (Esc); the choice is saved.
+
+| Action | Right-click (MOBA) | WASD + mouse aim | Gamepad |
+| --- | --- | --- | --- |
+| Move / attack | Right-click (on a demon to attack); A + left-click to attack-move; S to stop | WASD to move; fires on the move at the demon nearest the cursor; left-click a demon to focus it | Left stick, RT |
+| Abilities | Q W E R | Q E F R (aimed at the cursor) | X Y B RB |
+| Build | B, click a pad, 1–9; U upgrade; X sell | same | D-pad up; left/right to choose; A to place; D-pad down to sell |
+| Shop | P | same | Start |
+| Camera | Scroll to zoom, middle-drag to rotate, hold Tab for the map | same | Right stick; click left stick for the map |
+| Start wave early | Space | same | Select |
+| Pause / help | Esc / F1 | same | |
+| FPS and demon count | F3 | same | |
 
 ## Code layout
 
@@ -57,8 +67,11 @@ Pick both on the briefing screen:
   - `Enemy` (pooled) and `Butcher` (the boss, which extends `Enemy`).
   - `Hero` (shared hero logic) with the kits in `Gunny` and `Vex`. A new hero is one subclass.
   - `Building`, `Squad` and `Hazards` (ground fire).
+- `Assets/Scripts/Core/Juice.cs`: hit-stop, camera kicks and floating damage numbers.
 - `Assets/Scripts/UI/HUD.cs`: placeholder immediate-mode UI.
-- `Assets/Editor/TDFHSetup.cs`: project setup and build.
+- `Assets/Shaders/`: `TDFH/Toon` (cel shading), `TDFH/Glow` (unlit, blooms) and `TDFH/InkOutline` (the outline pass).
+- `Assets/WebGLTemplates/TDFH/`: the browser page around the WebGL build.
+- `Assets/Editor/TDFHSetup.cs`: project setup (materials, post-processing, the outline renderer feature) and builds.
 
 Everything is drawn with primitive shapes and procedural sound, ready to swap for your Blender models, Mixamo animations and audio.
 
@@ -68,4 +81,4 @@ Everything is drawn with primitive shapes and procedural sound, ready to swap fo
 Builds/Windows/TowerDefenseForceHell.exe -autotest -hero vex -mission boss -logFile autotest.log
 ```
 
-`-hero` is `gunny` or `vex`, and `-mission` is `hold` or `boss`. The bot deploys, builds a defense, uses every ability, plays at 3× speed, then logs state every 5 seconds. It uses its own save file (`save_autotest.json`), so it never touches your progress. Screenshots go to `%USERPROFILE%\AppData\LocalLow\Ashford Enclave\Tower Defense Force_ Hell\autotest`.
+`-hero` is `gunny` or `vex`, `-mission` is `hold` or `boss`, and `-controls wasd` tests the WASD scheme. The bot plays honestly at 3× speed: it spends only the Scrap and Gold it earns, builds and upgrades between and during waves, sends the hero after the demon closest to the Core, uses every ability, and logs state every 5 seconds. It uses its own save file (`save_autotest.json`), so it never touches your progress. In the browser build, add `?autotest` to the page address to watch the same bot (its log goes to the browser console). Screenshots go to `%USERPROFILE%\AppData\LocalLow\Ashford Enclave\Tower Defense Force_ Hell\autotest`.

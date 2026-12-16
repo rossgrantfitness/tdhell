@@ -6,12 +6,15 @@ using UnityEngine.Rendering;
 
 namespace TDFH
 {
-    /// <summary>Shared, cached materials. Lit for bodies, Unlit for glowing effects.</summary>
+    /// <summary>Shared, cached materials. Toon (cel-shaded) for bodies, Glow (unlit, HDR so it blooms) for eyes, fire and effects.</summary>
     public static class Mats
     {
-        static Material lit, unlit;
+        public const float GlowBoost = 1.7f;
+        static Material lit, unlit, vLit, vGlow, vFlash;
         static readonly Dictionary<Color, Material> litCache = new Dictionary<Color, Material>();
         static readonly Dictionary<Color, Material> unlitCache = new Dictionary<Color, Material>();
+        static readonly Dictionary<Material, Color> source = new Dictionary<Material, Color>();
+        static readonly HashSet<Material> glows = new HashSet<Material>();
 
         static void Init()
         {
@@ -29,23 +32,69 @@ namespace TDFH
         public static Material Get(Color c, bool glow = false)
         {
             if (lit == null) Init();
+            c.a = 1;
             var cache = glow ? unlitCache : litCache;
-            if (cache.TryGetValue(c, out var m)) return m;
+            if (cache.TryGetValue(c, out var m) && m != null) return m;
             m = new Material(glow ? unlit : lit);
-            m.color = c;
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            var shown = glow ? c * GlowBoost : c;
+            shown.a = 1;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", shown);
+            m.enableInstancing = true;
             cache[c] = m;
+            source[m] = c;
+            if (glow) glows.Add(m);
+            return m;
+        }
+
+        /// <summary>The color a cached material was made with, and whether it glows.</summary>
+        public static bool Describe(Material m, out Color c, out bool glow)
+        {
+            c = default;
+            glow = m != null && glows.Contains(m);
+            return m != null && source.TryGetValue(m, out c);
+        }
+
+        // Shared materials for baked meshes: the color lives in the vertices, so every demon of every type shares one material.
+        public static Material VertexLit => vLit != null ? vLit : (vLit = MakeVertex(false, 0));
+        public static Material VertexFlash => vFlash != null ? vFlash : (vFlash = MakeVertex(false, 1));
+        public static Material VertexGlow => vGlow != null ? vGlow : (vGlow = MakeVertex(true, 0));
+
+        static Material MakeVertex(bool glow, float flash)
+        {
+            if (lit == null) Init();
+            var m = new Material(glow ? unlit : lit);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_UseVertexColor")) m.SetFloat("_UseVertexColor", 1);
+            if (m.HasProperty("_Flash")) m.SetFloat("_Flash", flash);
+            m.enableInstancing = true;
             return m;
         }
     }
 
     public static class Prim
     {
+        // Primitive meshes are fetched once and reused: no throwaway colliders (which the browser build doesn't even have).
+        static readonly Dictionary<PrimitiveType, Mesh> meshes = new Dictionary<PrimitiveType, Mesh>();
+
+        static Mesh MeshOf(PrimitiveType t)
+        {
+            if (meshes.TryGetValue(t, out var m) && m != null) return m;
+            m = Resources.GetBuiltinResource<Mesh>(t + ".fbx");
+            if (m == null)
+            {
+                var tmp = GameObject.CreatePrimitive(t);
+                m = tmp.GetComponent<MeshFilter>().sharedMesh;
+                Object.Destroy(tmp);
+            }
+            meshes[t] = m;
+            return m;
+        }
+
         public static GameObject Make(PrimitiveType t, Transform parent, Vector3 localPos, Vector3 scale, Color c, bool glow = false, bool shadows = true)
         {
-            var go = GameObject.CreatePrimitive(t);
-            var col = go.GetComponent<Collider>();
-            if (col) Object.Destroy(col);
+            var go = new GameObject(t.ToString());
+            go.AddComponent<MeshFilter>().sharedMesh = MeshOf(t);
+            go.AddComponent<MeshRenderer>();
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
             go.transform.localScale = scale;
@@ -54,6 +103,75 @@ namespace TDFH
             r.shadowCastingMode = shadows && !glow ? ShadowCastingMode.On : ShadowCastingMode.Off;
             r.receiveShadows = !glow;
             return go;
+        }
+    }
+
+    /// <summary>
+    /// Merges a primitive-built visual into one lit mesh + one glow mesh with the colors baked into the vertices.
+    /// Hundreds of demons then cost two renderers each instead of five to fifteen. Meshes are cached per key (enemy type).
+    /// </summary>
+    public static class Baker
+    {
+        static readonly Dictionary<string, Mesh[]> cache = new Dictionary<string, Mesh[]>();
+
+        /// <summary>Returns the lit renderer (for hit flashes), or null.</summary>
+        public static MeshRenderer Bake(Transform root, string key, bool castShadows = false)
+        {
+            if (!cache.TryGetValue(key, out var meshes) || meshes[0] == null && meshes[1] == null)
+            {
+                meshes = new[] { Build(root, false), Build(root, true) };
+                cache[key] = meshes;
+            }
+            for (int i = root.childCount - 1; i >= 0; i--)
+            {
+                var ch = root.GetChild(i).gameObject;
+                ch.SetActive(false);
+                Object.Destroy(ch);
+            }
+            MeshRenderer litR = null;
+            if (meshes[0] != null) litR = Attach(root, "Lit", meshes[0], Mats.VertexLit, castShadows);
+            if (meshes[1] != null) Attach(root, "Glow", meshes[1], Mats.VertexGlow, false);
+            return litR;
+        }
+
+        static Mesh Build(Transform root, bool glow)
+        {
+            var parts = new List<CombineInstance>();
+            var temps = new List<Mesh>();
+            var toRoot = root.worldToLocalMatrix;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!Mats.Describe(r.sharedMaterial, out var c, out var g) || g != glow) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                var m = Object.Instantiate(mf.sharedMesh);
+                var lc = (g ? c * Mats.GlowBoost : c).linear;
+                lc.a = 1;
+                var cols = new Color[m.vertexCount];
+                for (int k = 0; k < cols.Length; k++) cols[k] = lc;
+                m.colors = cols;
+                temps.Add(m);
+                parts.Add(new CombineInstance { mesh = m, transform = toRoot * r.transform.localToWorldMatrix });
+            }
+            if (parts.Count == 0) return null;
+            var mesh = new Mesh { name = "Baked" };
+            if (parts.Count > 0) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.CombineMeshes(parts.ToArray(), true, true);
+            mesh.RecalculateBounds();
+            foreach (var t in temps) Object.Destroy(t);
+            return mesh;
+        }
+
+        static MeshRenderer Attach(Transform root, string name, Mesh mesh, Material mat, bool shadows)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.receiveShadows = mat != Mats.VertexGlow;
+            return mr;
         }
     }
 
@@ -116,30 +234,46 @@ namespace TDFH
         }
     }
 
-    /// <summary>Procedurally generated sound effects so the prototype has punchy audio with no asset files.</summary>
+    /// <summary>
+    /// Procedurally synthesized sound: layered transients, sub-bass thumps and saturation for weight, a few variants
+    /// per sound and random pitch per play so a swarm never sounds like a machine gun of identical beeps.
+    /// </summary>
     public class Sfx : MonoBehaviour
     {
         public static Sfx I;
-        AudioSource src;
-        public AudioClip shot, snipe, boom, levelUp, hit, build, horn, thump;
+        AudioSource[] voices;
+        int next;
+        public AudioClip shot, snipe, boom, levelUp, hit, build, horn, thump, pop, splat, whoosh;
+        readonly Dictionary<AudioClip, AudioClip[]> variants = new Dictionary<AudioClip, AudioClip[]>();
         readonly Dictionary<AudioClip, float> last = new Dictionary<AudioClip, float>();
-        const int Rate = 22050;
+        const int Rate = 44100;
+        System.Random rng;
+
+        float N() => (float)(rng.NextDouble() * 2 - 1);
+        static float Sat(float x, float drive) => (float)(System.Math.Tanh(x * drive) / System.Math.Tanh(drive));
+        static float Sweep(float t, float f0, float f1, float time) => Mathf.Lerp(f0, f1, Mathf.Clamp01(t / time));
 
         void Awake()
         {
             I = this;
-            src = gameObject.AddComponent<AudioSource>();
-            src.playOnAwake = false;
-            var rng = new System.Random(7);
-            float N() => (float)(rng.NextDouble() * 2 - 1);
+            voices = new AudioSource[16];
+            for (int i = 0; i < voices.Length; i++)
+            {
+                var s = gameObject.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                voices[i] = s;
+            }
+            rng = new System.Random(7);
 
-            shot = Make("shot", 0.09f, t => N() * Mathf.Exp(-40 * t) * 0.6f + Mathf.Sin(t * 2 * Mathf.PI * 90) * Mathf.Exp(-30 * t) * 0.5f);
-            snipe = Make("snipe", 0.25f, t => N() * Mathf.Exp(-25 * t) * 0.7f + Mathf.Sin(t * 2 * Mathf.PI * 60) * Mathf.Exp(-12 * t) * 0.6f);
-            hit = Make("hit", 0.05f, t => N() * Mathf.Exp(-60 * t) * 0.4f);
-            thump = Make("thump", 0.12f, t => Mathf.Sin(t * 2 * Mathf.PI * (120 - 400 * t)) * Mathf.Exp(-25 * t) * 0.7f);
-            float lp = 0;
-            boom = Make("boom", 0.7f, t => { lp += (N() - lp) * 0.08f; return (lp * 3f + Mathf.Sin(t * 2 * Mathf.PI * 45) * 0.6f) * Mathf.Exp(-5 * t); });
-            build = Make("build", 0.18f, t => Mathf.Sign(Mathf.Sin(t * 2 * Mathf.PI * (t < 0.09f ? 330 : 495))) * 0.2f * Mathf.Exp(-6 * t));
+            shot = Set(3, v => Gun(v));
+            snipe = Set(2, v => Snipe(v));
+            hit = Set(3, v => Impact(v));
+            pop = Set(3, v => Pop(v));
+            splat = Set(3, v => Splat(v));
+            boom = Set(2, v => Boom(v));
+            thump = Set(2, v => Thump(v));
+            whoosh = Set(2, v => Whoosh(v));
+            build = Make("build", 0.18f, t => Mathf.Sign(Mathf.Sin(t * 2 * Mathf.PI * (t < 0.09f ? 330 : 495))) * 0.3f * Mathf.Exp(-6 * t));
             levelUp = Make("levelup", 0.7f, t =>
             {
                 float[] notes = { 440f, 554f, 659f, 880f };
@@ -147,56 +281,209 @@ namespace TDFH
                 float lt = t - i * 0.12f;
                 return (Mathf.Sin(t * 2 * Mathf.PI * notes[i]) * 0.5f + Mathf.Sign(Mathf.Sin(t * 2 * Mathf.PI * notes[i] * 0.5f)) * 0.12f) * Mathf.Exp(-4 * lt) * (i == 3 ? Mathf.Exp(-3 * lt) : 1);
             });
-            horn = Make("horn", 1.4f, t =>
-            {
-                float f = 82 + Mathf.Sin(t * 30) * 2;
-                float saw = 2 * ((t * f) % 1f) - 1;
-                float env = Mathf.Min(1, t * 6) * Mathf.Exp(-1.2f * t);
-                return saw * 0.35f * env + Mathf.Sin(t * 2 * Mathf.PI * f * 1.5f) * 0.2f * env;
-            });
+            horn = Horn();
         }
 
-        static AudioClip Make(string name, float len, System.Func<float, float> f)
+        AudioClip Set(int n, System.Func<int, AudioClip> make)
+        {
+            var arr = new AudioClip[n];
+            for (int v = 0; v < n; v++) arr[v] = make(v);
+            variants[arr[0]] = arr;
+            return arr[0];
+        }
+
+        AudioClip Make(string name, float len, System.Func<float, float> f) => FromData(name, Render(len, f));
+
+        static float[] Render(float len, System.Func<float, float> f)
         {
             int n = Mathf.CeilToInt(len * Rate);
             var data = new float[n];
-            for (int i = 0; i < n; i++) data[i] = Mathf.Clamp(f(i / (float)Rate), -1, 1);
-            var c = AudioClip.Create(name, n, 1, Rate, false);
+            for (int i = 0; i < n; i++) data[i] = f(i / (float)Rate);
+            return data;
+        }
+
+        static AudioClip FromData(string name, float[] data)
+        {
+            float peak = 0.001f;
+            for (int i = 0; i < data.Length; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            float g = 0.92f / peak;
+            for (int i = 0; i < data.Length; i++) data[i] = Mathf.Clamp(data[i] * g, -1, 1);
+            // 2 ms fade-out so tails never click.
+            int fade = Mathf.Min(data.Length, Rate / 500);
+            for (int i = 0; i < fade; i++) data[data.Length - 1 - i] *= i / (float)fade;
+            var c = AudioClip.Create(name, data.Length, 1, Rate, false);
             c.SetData(data, 0);
             return c;
         }
 
-        public static void Play(AudioClip c, float vol = 1f, float minGap = 0.05f)
+        // Gunshot: noise crack through a closing low-pass, plus a sub thump that drops in pitch, all driven into saturation.
+        AudioClip Gun(int v)
+        {
+            float lp = 0; double ph = 0; float f0 = 115 + 18 * v;
+            return Make("shot" + v, 0.17f, t =>
+            {
+                float n = N();
+                lp += (n - lp) * Mathf.Lerp(0.85f, 0.07f, Mathf.Clamp01(t / 0.05f));
+                ph += Sweep(t, f0, 42, 0.07f) / Rate;
+                float sub = Mathf.Sin((float)(ph * 2 * Mathf.PI)) * Mathf.Exp(-19 * t);
+                float click = t < 0.0025f ? n : 0;
+                return Sat(lp * 1.3f * Mathf.Exp(-24 * t) + sub * 0.95f + click * 0.7f, 2.4f);
+            });
+        }
+
+        AudioClip Snipe(int v)
+        {
+            float lp = 0; double ph = 0;
+            var d = Render(0.6f, t =>
+            {
+                float n = N();
+                lp += (n - lp) * Mathf.Lerp(0.95f, 0.05f, Mathf.Clamp01(t / 0.12f));
+                ph += Sweep(t, 85 + 10 * v, 32, 0.25f) / Rate;
+                float crack = n * Mathf.Exp(-70 * t);
+                return Sat(crack * 0.8f + lp * Mathf.Exp(-9 * t) * 0.9f + Mathf.Sin((float)(ph * 2 * Mathf.PI)) * Mathf.Exp(-7 * t), 2.6f);
+            });
+            int delay = (int)(0.085f * Rate);
+            for (int i = d.Length - 1; i >= delay; i--) d[i] += d[i - delay] * 0.32f; // street echo
+            return FromData("snipe" + v, d);
+        }
+
+        // Flesh impact: dull thwack.
+        AudioClip Impact(int v)
+        {
+            float lp = 0; double ph = 0;
+            return Make("hit" + v, 0.1f, t =>
+            {
+                lp += (N() - lp) * (0.35f + 0.1f * v);
+                ph += Sweep(t, 210 - 20 * v, 70, 0.06f) / Rate;
+                return Sat(lp * Mathf.Exp(-48 * t) * 0.9f + Mathf.Sin((float)(ph * 2 * Mathf.PI)) * Mathf.Exp(-30 * t) * 0.8f, 2f);
+            });
+        }
+
+        // Fodder death: a fat comic "pop" with a little wet squelch.
+        AudioClip Pop(int v)
+        {
+            float lp = 0, lp2 = 0; double ph = 0;
+            return Make("pop" + v, 0.12f, t =>
+            {
+                float n = N();
+                lp += (n - lp) * 0.3f; lp2 += (lp - lp2) * 0.08f;
+                ph += Sweep(t, 600 + 70 * v, 140, 0.05f) / Rate;
+                float tone = Mathf.Sin((float)(ph * 2 * Mathf.PI)) * Mathf.Exp(-26 * t);
+                float click = t < 0.0015f ? 1f : 0f;
+                return Sat(tone + (lp - lp2) * Mathf.Exp(-35 * t) * 0.6f + click * 0.5f, 1.8f);
+            });
+        }
+
+        // Big death: wet splatter with a body thump.
+        AudioClip Splat(int v)
+        {
+            float lp = 0; double ph = 0; float wob = 0;
+            return Make("splat" + v, 0.4f, t =>
+            {
+                lp += (N() - lp) * 0.14f;
+                wob += (N() - wob) * 0.02f;
+                float am = 0.55f + 0.45f * Mathf.Sin(t * 2 * Mathf.PI * (17 + 7 * v) + wob * 6f);
+                ph += Sweep(t, 100 + 10 * v, 38, 0.12f) / Rate;
+                float sub = Mathf.Sin((float)(ph * 2 * Mathf.PI)) * Mathf.Exp(-13 * t);
+                return Sat(lp * am * Mathf.Exp(-7 * t) * 1.6f + sub, 2.6f);
+            });
+        }
+
+        AudioClip Boom(int v)
+        {
+            float lp = 0, crack = 0; double ph = 0;
+            return Make("boom" + v, 1.15f, t =>
+            {
+                float n = N();
+                lp += (n - lp) * Mathf.Lerp(0.5f, 0.03f, Mathf.Clamp01(t / 0.35f));
+                ph += Sweep(t, 72 - 6 * v, 26, 0.5f) / Rate;
+                crack *= 0.985f;
+                if (rng.NextDouble() < 0.0016 * (1.2 - t)) crack = 0.9f * Mathf.Exp(-2.2f * t);
+                float sub = Mathf.Sin((float)(ph * 2 * Mathf.PI)) * Mathf.Exp(-3.2f * t);
+                return Sat(sub * 1.05f + lp * Mathf.Exp(-3.6f * t) * 1.4f + crack * n * 0.5f, 3f);
+            });
+        }
+
+        AudioClip Thump(int v)
+        {
+            double ph = 0;
+            return Make("thump" + v, 0.16f, t =>
+            {
+                ph += Sweep(t, 140 - 15 * v, 44, 0.08f) / Rate;
+                return Sat(Mathf.Sin((float)(ph * 2 * Mathf.PI)) * Mathf.Exp(-20 * t) + (t < 0.002f ? 0.6f : 0f), 2.2f);
+            });
+        }
+
+        // Thrown knife.
+        AudioClip Whoosh(int v)
+        {
+            float lp = 0, lp2 = 0; const float len = 0.14f;
+            return Make("whoosh" + v, len, t =>
+            {
+                float n = N();
+                lp += (n - lp) * Mathf.Lerp(0.05f, 0.45f + 0.1f * v, t / len);
+                lp2 += (lp - lp2) * 0.04f;
+                return (lp - lp2) * Mathf.Sin(Mathf.PI * t / len);
+            });
+        }
+
+        AudioClip Horn()
+        {
+            return Make("horn", 1.5f, t =>
+            {
+                float f = 82 + Mathf.Sin(t * 30) * 2;
+                float saw = 2 * ((t * f) % 1f) - 1;
+                float saw2 = 2 * ((t * f * 1.007f) % 1f) - 1;
+                float env = Mathf.Min(1, t * 6) * Mathf.Exp(-1.1f * t);
+                return Sat((saw + saw2) * 0.3f * env + Mathf.Sin(t * 2 * Mathf.PI * f * 0.5f) * 0.4f * env, 1.8f);
+            });
+        }
+
+        public static void Play(AudioClip c, float vol = 1f, float minGap = 0.05f, float pitchVar = 0.07f)
         {
             if (I == null || c == null) return;
             float now = Time.unscaledTime;
             if (I.last.TryGetValue(c, out var t) && now - t < minGap) return;
             I.last[c] = now;
-            I.src.PlayOneShot(c, vol);
+            if (I.variants.TryGetValue(c, out var set)) c = set[Random.Range(0, set.Length)];
+            I.next = (I.next + 1) % I.voices.Length;
+            var s = I.voices[I.next];
+            s.pitch = 1f + Random.Range(-pitchVar, pitchVar);
+            s.PlayOneShot(c, vol);
         }
     }
 
-    /// <summary>Pooled cheap visual effects: bursts, tracers, rings.</summary>
+    /// <summary>Pooled cheap visual effects: bursts, tracers, rings, flying gibs and blood splats on the ground.</summary>
     public class Fx : MonoBehaviour
     {
         public static Fx I;
-        class Item { public Transform t; public Renderer r; public float life, max; public Vector3 s0, s1; public bool sphere; }
+        enum Mode { Pop, Gib }
+        class Item { public Transform t; public Renderer r; public float life, max; public Vector3 s0, s1, vel, spin; public bool sphere; public Mode mode; }
+        class Decal { public Transform t; public Renderer r; public float age, size; public Vector3 scale; }
+
         readonly List<Item> live = new List<Item>();
-        readonly Stack<Item> spheres = new Stack<Item>(), cubes = new Stack<Item>();
+        readonly Dictionary<PrimitiveType, Stack<Item>> pools = new Dictionary<PrimitiveType, Stack<Item>>();
+        const int MaxGibs = 280, MaxDecals = 160;
+        int gibs;
+        readonly Decal[] decals = new Decal[MaxDecals];
+        int decalNext;
 
         void Awake() { I = this; }
 
-        Item Get(bool sphere, Color c)
+        Item Get(PrimitiveType type, Color c, bool glow)
         {
-            var st = sphere ? spheres : cubes;
+            if (!pools.TryGetValue(type, out var st)) pools[type] = st = new Stack<Item>();
             Item it;
             if (st.Count > 0) it = st.Pop();
             else
             {
-                var go = Prim.Make(sphere ? PrimitiveType.Sphere : PrimitiveType.Cube, transform, Vector3.zero, Vector3.one, c, true, false);
-                it = new Item { t = go.transform, r = go.GetComponent<Renderer>(), sphere = sphere };
+                var go = Prim.Make(type, transform, Vector3.zero, Vector3.one, c, glow, false);
+                it = new Item { t = go.transform, r = go.GetComponent<Renderer>(), sphere = type == PrimitiveType.Sphere };
             }
-            it.r.sharedMaterial = Mats.Get(c, true);
+            it.r.sharedMaterial = Mats.Get(c, glow);
+            it.r.shadowCastingMode = ShadowCastingMode.Off;
+            it.mode = Mode.Pop;
+            it.vel = it.spin = Vector3.zero;
             it.t.gameObject.SetActive(true);
             live.Add(it);
             return it;
@@ -205,7 +492,7 @@ namespace TDFH
         public static void Burst(Vector3 pos, float radius, Color c, float dur = 0.25f)
         {
             if (I == null) return;
-            var it = I.Get(true, c);
+            var it = I.Get(PrimitiveType.Sphere, c, true);
             it.t.position = pos; it.t.rotation = Quaternion.identity;
             it.s0 = Vector3.one * radius * 0.6f; it.s1 = Vector3.one * radius * 2f;
             it.life = it.max = dur;
@@ -215,7 +502,7 @@ namespace TDFH
         public static void Ring(Vector3 pos, float radius, Color c, float dur = 0.5f)
         {
             if (I == null) return;
-            var it = I.Get(true, c);
+            var it = I.Get(PrimitiveType.Sphere, c, true);
             it.t.position = pos + Vector3.up * 0.1f; it.t.rotation = Quaternion.identity;
             it.s0 = new Vector3(0.5f, 0.05f, 0.5f); it.s1 = new Vector3(radius * 2, 0.05f, radius * 2);
             it.life = it.max = dur;
@@ -227,13 +514,67 @@ namespace TDFH
             if (I == null) return;
             var d = b - a;
             if (d.sqrMagnitude < 0.01f) return;
-            var it = I.Get(false, c);
+            var it = I.Get(PrimitiveType.Cube, c, true);
             it.t.position = (a + b) * 0.5f;
             it.t.rotation = Quaternion.LookRotation(d);
             it.s0 = new Vector3(width, width, d.magnitude);
             it.s1 = new Vector3(0, 0, d.magnitude);
             it.life = it.max = dur;
             it.t.localScale = it.s0;
+        }
+
+        /// <summary>Chunks that fly out, tumble, bounce once or twice and shrink away.</summary>
+        public static void Gibs(Vector3 pos, Color c, int n, float power, float size = 0.22f)
+        {
+            if (I == null) return;
+            for (int i = 0; i < n && I.gibs < MaxGibs; i++)
+            {
+                var it = I.Get(PrimitiveType.Cube, c, false);
+                I.gibs++;
+                it.mode = Mode.Gib;
+                float s = size * Random.Range(0.6f, 1.4f);
+                it.s0 = it.s1 = new Vector3(s, s, s);
+                it.t.localScale = it.s0;
+                it.t.position = pos + Random.insideUnitSphere * 0.3f;
+                it.t.rotation = Random.rotation;
+                var dir = Random.insideUnitSphere; dir.y = Mathf.Abs(dir.y) + 0.7f;
+                it.vel = dir.normalized * power * Random.Range(0.6f, 1.2f);
+                it.spin = Random.insideUnitSphere * 720f;
+                it.life = it.max = Random.Range(0.9f, 1.4f);
+            }
+        }
+
+        /// <summary>Flat blood splat on the ground (a blob plus droplets). Oldest splats are recycled.</summary>
+        public static void Splat(Vector3 pos, float size, Color c)
+        {
+            if (I == null) return;
+            for (int k = 0; k < 3; k++)
+            {
+                float s = k == 0 ? size : size * Random.Range(0.18f, 0.32f);
+                var off = k == 0 ? Vector3.zero : Random.insideUnitSphere * size * 0.8f;
+                I.PlaceDecal(new Vector3(pos.x + off.x, 0, pos.z + off.z), s, c);
+            }
+        }
+
+        void PlaceDecal(Vector3 p, float size, Color c)
+        {
+            int idx = decalNext;
+            decalNext = (decalNext + 1) % MaxDecals;
+            var d = decals[idx];
+            if (d == null)
+            {
+                var go = Prim.Make(PrimitiveType.Cylinder, transform, Vector3.zero, Vector3.one, c, false, false);
+                d = decals[idx] = new Decal { t = go.transform, r = go.GetComponent<Renderer>() };
+            }
+            d.r.sharedMaterial = Mats.Get(c, false);
+            d.t.gameObject.SetActive(true);
+            p.y = 0.035f + (idx % 16) * 0.0012f; // stagger heights so overlapping splats don't z-fight
+            d.t.position = p;
+            d.t.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+            d.size = size;
+            d.scale = new Vector3(size, 0.01f, size * Random.Range(0.65f, 1.05f));
+            d.age = 0;
+            d.t.localScale = d.scale * 0.3f;
         }
 
         void Update()
@@ -246,14 +587,48 @@ namespace TDFH
                 if (it.life <= 0)
                 {
                     it.t.gameObject.SetActive(false);
-                    (it.sphere ? spheres : cubes).Push(it);
+                    if (it.mode == Mode.Gib) gibs--;
+                    var type = it.sphere ? PrimitiveType.Sphere : PrimitiveType.Cube;
+                    pools[type].Push(it);
                     live[i] = live[live.Count - 1];
                     live.RemoveAt(live.Count - 1);
                     continue;
                 }
                 float k = 1 - it.life / it.max;
+                if (it.mode == Mode.Gib)
+                {
+                    var p = it.t.position;
+                    it.vel.y -= 30f * dt;
+                    p += it.vel * dt;
+                    float half = it.s0.y * 0.5f;
+                    if (p.y < half)
+                    {
+                        p.y = half;
+                        if (it.vel.y < 0) it.vel.y *= -0.35f;
+                        it.vel.x *= 0.55f; it.vel.z *= 0.55f; it.spin *= 0.5f;
+                    }
+                    it.t.position = p;
+                    it.t.Rotate(it.spin * dt, Space.World);
+                    it.t.localScale = it.s0 * (k > 0.7f ? 1 - (k - 0.7f) / 0.3f : 1f);
+                    continue;
+                }
                 it.t.localScale = Vector3.Lerp(it.s0, it.s1, k);
                 if (it.sphere && it.s0.y > 0.06f && k > 0.6f) it.t.localScale *= Mathf.Lerp(1, 0, (k - 0.6f) / 0.4f);
+            }
+
+            for (int i = 0; i < decals.Length; i++)
+            {
+                var d = decals[i];
+                if (d == null || !d.t.gameObject.activeSelf) continue;
+                d.age += dt;
+                if (d.age < 0.1f) d.t.localScale = d.scale * Mathf.Lerp(0.3f, 1f, d.age / 0.1f);
+                else if (d.age > 9f)
+                {
+                    float f = 1 - (d.age - 9f) / 2f;
+                    if (f <= 0) { d.t.gameObject.SetActive(false); continue; }
+                    d.t.localScale = new Vector3(d.scale.x * f, d.scale.y, d.scale.z * f);
+                }
+                else d.t.localScale = d.scale;
             }
         }
     }

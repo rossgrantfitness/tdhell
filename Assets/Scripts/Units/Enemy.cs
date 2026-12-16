@@ -19,6 +19,9 @@ namespace TDFH
         Vector3 knockVel;
         protected Transform body;
         float bob;
+        MeshRenderer litR;   // baked body mesh, swapped to the flash material on hit
+        bool flashing;
+        static readonly Color Blood = new Color(.6f, .04f, .04f);
 
         /// <summary>Bosses ignore knockback and most stun.</summary>
         public bool Unstoppable => def.elite || def.boss;
@@ -35,7 +38,9 @@ namespace TDFH
                 e = def.id == "butcher" ? go.AddComponent<Butcher>() : go.AddComponent<Enemy>();
                 e.def = def;
                 e.BuildVisual();
+                e.litR = Baker.Bake(e.body, def.id);
             }
+            e.hitFlash = 0;
             e.speedMult = 1f;
             e.team = Team.Demon;
             e.maxHp = e.hp = def.hp * GameManager.I.EnemyHpMult;
@@ -85,6 +90,14 @@ namespace TDFH
                 Prim.Make(PrimitiveType.Capsule, body, new Vector3(0, s.y * 0.5f, 0), new Vector3(s.x, s.y * 0.5f, s.z), def.color, false, false);
                 Prim.Make(PrimitiveType.Sphere, body, new Vector3(s.x * 0.18f, s.y * 0.82f, s.z * 0.4f), Vector3.one * 0.13f, new Color(1f, .7f, .1f), true, false);
                 Prim.Make(PrimitiveType.Sphere, body, new Vector3(-s.x * 0.18f, s.y * 0.82f, s.z * 0.4f), Vector3.one * 0.13f, new Color(1f, .7f, .1f), true, false);
+                if (def.id == "damned" || def.id == "possessed")
+                {
+                    // zombie arms reaching forward + a gaping mouth
+                    var arm = new Vector3(.13f, .13f, s.z * 0.85f);
+                    Prim.Make(PrimitiveType.Cube, body, new Vector3(s.x * 0.45f, s.y * 0.62f, s.z * 0.45f), arm, def.color * 0.8f, false, false);
+                    Prim.Make(PrimitiveType.Cube, body, new Vector3(-s.x * 0.45f, s.y * 0.6f, s.z * 0.45f), arm, def.color * 0.8f, false, false);
+                    Prim.Make(PrimitiveType.Cube, body, new Vector3(0, s.y * 0.7f, s.z * 0.47f), new Vector3(s.x * 0.3f, s.y * 0.07f, 0.05f), new Color(.15f, .02f, .03f), false, false);
+                }
                 if (def.id == "imp")
                 {
                     Prim.Make(PrimitiveType.Cube, body, new Vector3(s.x * 0.3f, s.y * 1.05f, 0), new Vector3(.1f, .35f, .1f), new Color(.2f, .05f, .05f), false, false).transform.localRotation = Quaternion.Euler(0, 0, -20);
@@ -107,9 +120,33 @@ namespace TDFH
         protected float Speed => def.speed * speedMult * (slowT > 0 ? 1 - slowAmt : 1) * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemySpeedMult;
         protected float Dmg => def.damage * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemyDmgMult;
 
-        public virtual void Tick(float dt)
+        /// <summary>Per-frame entry point: hit reaction (white flash + squash), then behaviour.</summary>
+        public void Frame(float dt)
         {
             if (hitFlash > 0) hitFlash -= dt;
+            bool want = hitFlash > 0;
+            if (want != flashing && litR != null) { litR.sharedMaterial = want ? Mats.VertexFlash : Mats.VertexLit; flashing = want; }
+            if (body != null)
+            {
+                float k = Mathf.Clamp01(hitFlash / 0.1f);
+                body.localScale = new Vector3(1 + 0.2f * k, 1 - 0.16f * k, 1 + 0.2f * k);
+            }
+            Tick(dt);
+        }
+
+        public override void TakeDamage(float dmg, Unit source, float pierce = 0f)
+        {
+            if (hp <= 0f) return;
+            float before = hp;
+            base.TakeDamage(dmg, source, pierce);
+            float dealt = before - Mathf.Max(hp, 0f);
+            if (dealt <= 0.5f) return;
+            if (source is Hero) DamageNumbers.Add(this, dealt, dealt >= 150 ? DamageNumbers.HeroBig : DamageNumbers.HeroHit, dealt >= 150 ? 30 : 22);
+            else if (dealt >= 40) DamageNumbers.Add(this, dealt, DamageNumbers.TowerHit, 18);
+        }
+
+        public virtual void Tick(float dt)
+        {
             if (slowT > 0) { slowT -= dt; if (slowT <= 0) slowAmt = 0; }
             if (buffT > 0) buffT -= dt;
             atkCd -= dt;
@@ -245,7 +282,7 @@ namespace TDFH
         protected virtual void Attack(Unit t)
         {
             float dmg = Dmg;
-            if (def.siege && t is Building tb) dmg *= tb.isCore ? 1.5f : 3f;
+            if (def.siege && t is Building tb && !tb.isCore) dmg *= 3f; // wrecks defenses; no bonus against the Core
             if (def.ranged)
             {
                 GameManager.I.Proj.Fire(Chest, t, t.Chest, 16f, 0.6f, dmg, 0, Team.Demon, this, new Color(1f, .45f, .05f), 0.35f);
@@ -260,7 +297,19 @@ namespace TDFH
         protected override void Die(Unit killer)
         {
             GameManager.I.OnEnemyKilled(this, killer);
-            Fx.Burst(Chest, radius * 1.4f, new Color(.45f, .02f, .02f), 0.25f);
+            bool heavy = def.elite || def.boss || def.hp >= 500;
+            bool fodder = def.hp < 40;
+            Fx.Burst(Chest, radius * 1.5f, heavy ? new Color(1f, .5f, .12f) : new Color(.8f, .06f, .03f), heavy ? 0.3f : 0.16f);
+            Fx.Gibs(Chest, def.color, heavy ? 10 : fodder ? 3 : 5, heavy ? 10f : 6.5f, Mathf.Clamp(radius * 0.45f, 0.14f, 0.55f));
+            Fx.Gibs(Chest, Blood, heavy ? 6 : 2, 7f, 0.15f);
+            Fx.Splat(Pos, radius * 2.6f + 0.5f, Blood);
+            if (heavy)
+            {
+                Juice.Kick(0.35f, 0.07f);
+                Sfx.Play(Sfx.I.splat, 1f, 0.03f);
+                DamageNumbers.Word(Chest + Vector3.up * 1.5f, new Color(1f, .8f, .2f), 40);
+            }
+            else Sfx.Play(fodder ? Sfx.I.pop : Sfx.I.splat, fodder ? 0.4f : 0.5f, 0.04f);
             Despawn();
         }
 
