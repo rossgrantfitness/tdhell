@@ -36,7 +36,7 @@ namespace TDFH
             {
                 var go = new GameObject(def.name);
                 go.transform.SetParent(parent, false);
-                e = def.id == "butcher" ? go.AddComponent<Butcher>() : def.champion ? go.AddComponent<DemonChampion>() : go.AddComponent<Enemy>();
+                e = def.id == "butcher" ? go.AddComponent<Butcher>() : go.AddComponent<Enemy>();
                 e.def = def;
                 e.BuildVisual();
                 e.litR = Baker.Bake(e.body, def.id);
@@ -108,7 +108,7 @@ namespace TDFH
                 {
                     Prim.Make(PrimitiveType.Cube, body, new Vector3(0, s.y * 0.65f, 0), new Vector3(s.x * 1.8f, s.y * 0.12f, s.z * 0.9f), new Color(.25f, .05f, .02f), false, false);
                     Prim.Make(PrimitiveType.Cube, body, new Vector3(s.x * 0.7f, s.y * 0.6f, s.z * 0.3f), new Vector3(.15f, s.y * 0.9f, .15f), new Color(1f, .4f, .05f), true, false);
-                    Prim.Make(PrimitiveType.Cylinder, body, new Vector3(0, 0.05f, 0), new Vector3(6f, 0.02f, 6f), new Color(.5f, .08f, .02f), true, false);
+                    Prim.Make(PrimitiveType.Cylinder, body, new Vector3(0, 0.05f, 0), new Vector3(3.4f, 0.02f, 3.4f), new Color(.5f, .12f, .05f), false, false);
                 }
             }
         }
@@ -118,7 +118,19 @@ namespace TDFH
         public void Slow(float amt, float t) { if (def.boss) amt *= 0.4f; slowAmt = Mathf.Max(slowAmt, amt); slowT = Mathf.Max(slowT, t); }
         public void Buff(float t) { buffT = Mathf.Max(buffT, t); }
 
-        protected float Speed => def.speed * speedMult * (slowT > 0 ? 1 - slowAmt : 1) * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemySpeedMult;
+        protected float Speed => def.speed * speedMult * (slowT > 0 ? 1 - slowAmt : 1) * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemySpeedMult * HolySlow;
+
+        /// <summary>The "Holy Ground" card: demons near the house wade through it.</summary>
+        float HolySlow
+        {
+            get
+            {
+                int h = GameManager.I.holyGround;
+                if (h <= 0) return 1f;
+                var p = transform.position;
+                return p.x * p.x + p.z * p.z < Hill.HolyR * Hill.HolyR ? 1f - 0.25f * h * (def.boss ? 0.5f : 1f) : 1f;
+            }
+        }
         protected float Dmg => def.damage * (buffT > 0 ? 1.25f : 1) * GameManager.I.EnemyDmgMult;
 
         /// <summary>Per-frame entry point: hit reaction (white flash + squash), then behaviour.</summary>
@@ -157,6 +169,7 @@ namespace TDFH
             {
                 pos += knockVel * dt;
                 knockVel = Vector3.Lerp(knockVel, Vector3.zero, dt * 8f);
+                pos.y = Geo.Ground(pos);
                 transform.position = pos;
             }
             if (stunT > 0) { stunT -= dt; return; }
@@ -243,7 +256,17 @@ namespace TDFH
                 pos += Vector3.ClampMagnitude(push, 0.5f);
             }
 
-            pos.y = 0;
+            // Shoves (separation, knockback) can't push a demon off its terrace, up a cliff or over the edge.
+            var phis = GameManager.I.LanePhi;
+            // (Only while walking the road: a demon going for something on its own level may step onto the next terrace.)
+            if (target == null && phis != null && wp < phis.Length && phis[Mathf.Max(0, wp - 1)] >= 0f)
+            {
+                float c = Hill.CenterR(phis[wp]);
+                var f = Geo.Flat(pos); float r = f.magnitude;
+                float rr = Mathf.Clamp(r, c - Hill.Pitch * 0.5f + 0.5f, c + Hill.Pitch * 0.5f - 0.4f);
+                if (r > 0.01f && rr != r) pos = f * (rr / r);
+            }
+            pos.y = Geo.Ground(pos);
             transform.position = pos;
             if (body) body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(bob)) * 0.12f, 0);
         }
@@ -265,7 +288,13 @@ namespace TDFH
                 if (!u.Alive) continue;
                 var b = u as Building;
                 if (b != null && !b.Targetable) continue;
+                // Melee demons can't reach up (or down) a cliff to the terrace above or below.
+                if (!def.ranged && Mathf.Abs(u.Pos.y - pos.y) > 1.6f) continue;
+                // Swarm fodder streams past the turrets: it only goes for the hero, walls and the house.
+                if (def.ignoreTurrets && b != null && !b.isCore && !b.Blocks) continue;
                 float d = Geo.FlatDist(pos, u.Pos) - u.radius;
+                // Ranged demons shoot up or down a cliff only at what they can already reach: they can't climb to chase it.
+                if (def.ranged && Mathf.Abs(u.Pos.y - pos.y) > 1.6f && d > def.range) continue;
                 float lim = def.aggro;
                 if (def.siege) { if (b == null) { if (d > 2.5f) continue; } else lim += 4; }
                 if (def.runner)

@@ -1,6 +1,8 @@
 # Tower Defense Force: Hell
 
-Unity 6 (6000.7.0f1, URP) prototype of the game in the manifest. It covers milestones 1–5, plus a first pass at milestone 7's meta layer.
+A Unity 6 (6000.7.0f1, URP) game. Hold the last house on a hilltop while demons climb a spiral road toward it. Your hero fires down the hill on their own, you build turrets on the ledges beside the road, and every level-up deals three upgrade cards to pick from. A run lasts about five minutes and ends with a boss coming up the road.
+
+The previous three-lane version is in the git history (commit `54cdced`).
 
 ## Play it
 
@@ -10,80 +12,69 @@ Unity 6 (6000.7.0f1, URP) prototype of the game in the manifest. It covers miles
   2. Run `Tools/prepare-web.ps1`. It adds a plain copy of the engine script so the page also runs where scripts from `blob:` URLs are blocked.
   3. Run `Tools/serve-webgl.ps1` and open http://127.0.0.1:8090/.
 
-  The build is gzip-compressed with in-browser decompression, so `Builds/WebGL` also works uploaded as-is to any static host (GitHub Pages, itch.io). For a host that only serves standard web file types (such as a Claude artifact), `Tools/pack-web-artifact.ps1` writes `Builds/WebGL-artifact`, with the game data as base64 `.txt` files. Progress is saved in the browser. Desktop browsers only.
+  The build is gzip-compressed with in-browser decompression, so `Builds/WebGL` also works uploaded as-is to any static host (GitHub Pages, itch.io). For a host that only serves standard web file types (such as a Claude artifact), `Tools/pack-web-artifact.ps1` writes `Builds/WebGL-artifact`, with the game data as base64 `.txt` files. Progress is saved in the browser. Works with a mouse or a touchscreen, in landscape.
 - **In the editor:** open this folder in Unity Hub, open `Assets/Scenes/Main.unity` and press Play.
 - **Rebuild:** use the menu **TDFH → Build Windows**.
 
-## What's in
+## How a run plays
 
-| Milestone | Status |
-| --- | --- |
-| 1 Setup | Unity 6 + URP + new Input System + Git |
-| 2 Hero prototype | Gunny: click-to-move or gamepad, passive Old Habits, Q Weapon Swap (shotgun / rifle / LMG), W Field Turret, E Frag Out, R Danger Close |
-| 3 Lanes and towers | Downtown map, 2 lanes from hell gates, 4 lane towers, core, survivor squads every 30 s |
-| 4 Build phase | Prep timer, side pads (turrets) and road pads (walls/traps): MG Nest, Sniper Perch, Mortar, Flamethrower, Radio Tower, Sandbags, Car Barricade, Spike Strip, Propane Mine; 2 upgrade tiers; sell for 70% |
-| 5 Match systems | Levels 1–100 (rank-ups every 5, ult at 25/50/75, Ascended at 100), Gold, 11-item shop with 6 slots, 10 waves ending in the Hellstorm |
-| 6 Vertical slice (mostly) | **Vex** (Ricochet passive, Q Fan of Knives, W Molotov, E Tumble, R Thousand Cuts). **Mission 1-B: The Butcher** (meat hook that drags heroes into the horde, cleaver slam, calls the horde at 66% and 33%, enrages below 40%). Possessed, Imp, Hellhound, Brute, Siegebreaker + Hell Knight elite (aura). Not done: procedural layouts |
-| 7 Hub and meta (partial) | Enclave screen with 5 permanent upgrades (Supplies / Embers), JSON save, radio-log story unlocks, run modifiers (Blood Moon, Low Scrap, Elite Surge, Ash Fog) |
-| Feel + readability pass | Comic look: cel shading, ink outlines (full-screen pass), bright palette, bloom. Hit flash and squash, hit-stop and screen shake on big kills, floating damage numbers and comic words, gibs and blood splats, layered procedural sound with variations. Swarms of hundreds (new Damned Soul fodder; demons merged into one mesh each). WASD + mouse-aim control scheme. Browser (WebGL) build |
-| Toughness pass | Tuned with the bot for "tough but winnable". Waves of about 75 demons at first, rising to about 570 in the Hellstorm. Hell Knights from wave 4. Demons get 7% more HP and 5% more damage each wave. Slower hero XP, so level 100 comes in the Hellstorm. 25% less Scrap per kill. Tougher Butcher escort. In test runs the bot won 5 of 6 games, mostly with the Core badly damaged. Hero and tower kills split about evenly |
-| Lanes, bosses and champions redesign | Square map with three lanes (L, 7 and a diagonal mid), three checkpoint towers per lane (upgrade, repair, rebuild), nonstop waves every 26 s, a boss that cocoons at the gate and then marches down an announced lane (killing it wins the level), allied and demon lane champions, LoL-style levels 1–18 with skill points, a minimap, a lanes panel with a next-wave preview, 1x/2x speed, and "provoke the boss early". Shaped partly by research into what tower defense players like and dislike. In bot tests (data v5) the bot won 4 of 6; levels last about 7.5–8 minutes; the hero is level 5–6 when the boss hatches and 10–13 at the end |
+- **The hill:** a terraced mound with a road spiraling up it twice. Demons come out of a hell portal on the plain, walk up the road and attack the house on the flat top. Each turn of the road is a terrace one cliff higher than the last: melee demons can't climb a cliff, so they have to walk the whole road.
+- **Your hero** stands on the hilltop and fires automatically at the nearest demon in reach, even while moving. Click or tap the hilltop to move. Abilities fire at the cursor (keys) or at the biggest threat (buttons, taps, gamepad).
+- **Turrets:** the green pads are ledges between the road and the cliff above it. A turret there covers its own stretch of road and the turn above. The orange pads are on the road and take walls and traps. Scrap comes from kills. Upgrade twice, repair, sell for 70%.
+- **Level-up cards:** every hero level pauses the action and deals three cards. There are 19 kinds:
+  - hero power (damage, attack speed, range, an extra target per shot, armor piercing, HP, healing on kills, a bigger level-up shockwave)
+  - abilities: each card unlocks one or ranks it up. While an ability is still locked, one of the three cards always unlocks one. The ultimate's card appears from level 5.
+  - turret damage and fire rate
+  - Scrap now, or more Scrap per kill
+  - the house: more HP with a full repair, a stronger rooftop gun, or Holy Ground, which slows demons near the top
 
-## Tuning (no code)
-
-All numbers live in **`Assets/Resources/GameConfig.asset`**: open it in the Inspector to change turrets, enemies, waves, items, hero stats, lanes and the economy.
-
-To reset it to the code defaults, delete the asset and run **TDFH → Setup Project**. New content added in code (new enemies, items or wave lists) is merged into the asset automatically and never overwrites values you've tuned.
-
-## How a level plays
-
-- **Hub to level:** the Enclave screen is the hub. Spend Supplies and Embers there, pick a hero and a level, then deploy.
-- **The map:** a square seen from above. The hell gate is the top-left corner, the Enclave Core the bottom-right. The **L lane** runs down the left edge and along the bottom, the **7 lane** along the top and down the right edge, and the **mid lane** cuts the diagonal.
-- **Checkpoint towers:** three per lane (outer, inner, base). Click one: U upgrades it (3 times), H repairs it with Scrap, and a destroyed one can be rebuilt on its foundation. Past the outer tower you're on your own, and near the gate the air burns the hero.
-- **The horde:** after a 25-second prep, a new wave pours out every 22 seconds whether or not the last one is dead. Wave 1 is about 45 demons; by wave 10 it's about 150, and by wave 20 about 260. Demons get 3.5% tougher each wave. The HUD shows what the next wave brings.
-- **The boss:** it grows in a cocoon at the gate (2:30 in 1-1). Thirty seconds before it hatches, you're told which lane it will take. Then it marches down that lane, wrecking towers. **Killing it wins the level**; losing the Core loses it. Feeling strong? Provoke it early for a Gold and Scrap bonus.
-- **Champions:** each lane has an allied AI champion (Father Ash, Big Dee, Unit Zero) holding in front of the furthest tower, and a named demon champion (Gorehorn, the Bloat Lord, the Cinder Witch) pushing it. Demon champions come back from the gate after 35 seconds and pay big XP, Gold and Scrap.
-- **Leveling (1-18, League of Legends style):** each level is a big jump in HP, damage, attack speed, armor and size, with a shockwave that blasts nearby demons. Each level also gives a skill point: Ctrl + ability key (or the + on the HUD) ranks an ability up. Basic abilities have ranks 1-5 (at levels 1/3/5/7/9 at the earliest), the ultimate ranks at 6, 11 and 16. You get full XP for kills near you and a trickle for the rest, so you level by being in the fight.
-- **Levels:** 1-1 Ashford Crossroads, and 1-2 The Meat Market (thicker horde, tougher boss, shorter cocoon), which unlocks after your first win.
-- **Heroes:** Gunny and Vex. Your choice is saved.
+  One reroll per run, more from the Chapel.
+- **Waves:** after a 12-second prep (Space or the button sends the first wave early) a new wave comes out every 20 seconds, whether or not the last one is dead. The HUD shows what the next wave brings. Damned Souls stream past the turrets straight for the house; Siegebreakers wreck turrets; Brutes and Hell Knights are armored; Imps throw fire uphill.
+- **The boss:** the Butcher comes up the road at 3:20 (3:00 in 1-2), with a 20-second warning. Kill him to win. His hook drags your hero to the edge of the hilltop, and he calls the horde at 66% and 33%. If the house falls, you lose. Feeling strong? Bring him early for Scrap.
+- **Levels:** 1-1 The Hill, and 1-2 Night of the Butcher (thicker horde, tougher boss, less time), which unlocks after your first win.
+- **Between runs:** the Enclave screen spends Supplies and Embers on permanent upgrades. They give more starting Scrap, house HP, card rerolls, turret damage and hero damage.
 
 ## Controls
 
 Two mouse-and-keyboard schemes. Switch on the briefing screen or in the pause menu (Esc); the choice is saved.
 
-| Action | Right-click (MOBA) | WASD + mouse aim | Gamepad |
-| --- | --- | --- | --- |
-| Move / attack | Right-click (on a demon to attack); A + left-click to attack-move; S to stop | WASD to move; fires on the move at the demon nearest the cursor; left-click a demon to focus it | Left stick, RT |
-| Abilities | Q W E R | Q E F R (aimed at the cursor) | X Y B RB |
-| Spend a skill point | Ctrl + Q W E R, or the + on the HUD | Ctrl + Q E F R | Hold LB + X Y B RB |
-| Build | B, click a pad, 1–9; U upgrade; H repair a checkpoint tower; X sell | same | D-pad up; left/right to choose; A to place or upgrade; Y repair; D-pad down to sell |
-| Shop | P | same | Start |
-| Camera | Scroll to zoom, middle-drag to rotate, hold Tab for the map | same | Right stick; click left stick for the map |
-| Game speed 1x / 2x | T | same | |
-| Start the first wave early | Space | same | Select |
-| Pause / help | Esc / F1 | same | |
-| FPS and demon count | F3 | same | |
+| Action | Click to move | WASD + mouse aim | Touch | Gamepad |
+| --- | --- | --- | --- | --- |
+| Move | Left-click the hilltop, or right-click | WASD | Tap the hilltop | Left stick |
+| Attack | Automatic; click a demon to focus it | Automatic, prefers the demon nearest the cursor | Automatic | Automatic |
+| Abilities | Q W E R at the cursor, or click the buttons | Q E F R | Tap the buttons | X Y B RB |
+| Pick a card | 1 2 3 or click; X rerolls | same | Tap | X Y B; A rerolls |
+| Build | Click a pad, then 1–9; U upgrade; H repair; X sell | same | Tap a pad, tap a turret | D-pad up; LB/RB step through pads; left/right to choose; A to place |
+| Camera | Scroll zooms toward the hero, middle-drag turns the hill | same | | Right stick |
+| Speed 1x / 2x, pause | T, Esc (or the buttons) | same | Buttons | Start pauses |
+
+## Tuning (no code)
+
+All numbers live in **`Assets/Resources/GameConfig.asset`**: open it in the Inspector to change turrets, enemies, waves, hero stats, levels and the economy. The upgrade cards are in `Assets/Scripts/Core/Cards.cs`; the hill's shape (turns, terrace width, cliff height) is at the top of `Assets/Scripts/Core/Hill.cs`.
+
+To reset the config to the code defaults, delete the asset and run **TDFH → Setup Project**. New buildings or enemies added in code are merged into the asset automatically and never overwrite values you've tuned.
 
 ## Code layout
 
 - `Assets/Scripts/Data/GameConfig.cs`: all data definitions and their defaults.
 - `Assets/Scripts/Core/`
-  - `GameManager`: phases, waves, economy, building.
-  - `MapBuilder`: the map, pads and atmosphere.
-  - `CameraRig`, `MetaSave`, `Bootstrap`, `Util`: input, sound effects and visual effects.
+  - `Hill`: the hill's geometry (ground height at any point, the road, the pads) and its mesh.
+  - `GameManager`: phases, waves, the boss, economy, building and the card picks.
+  - `Cards`: the upgrade cards.
+  - `MapBuilder`: the plain, portal, house, pads and atmosphere.
+  - `CameraRig`, `MetaSave`, `Bootstrap` (with the autotest bot), `Util`: input (mouse, touch, gamepad), sound effects and visual effects.
 - `Assets/Scripts/Units/`
   - `Unit`: the base class, the demon spatial grid and projectiles.
   - `Enemy` (pooled) and `Butcher` (the boss, which extends `Enemy`).
-  - `Champion`: allied AI lane champions, and `DemonChampion` (extends `Enemy`).
   - `Hero` (shared hero logic) with the kits in `Gunny` and `Vex`. A new hero is one subclass.
-  - `Building`, `Squad` and `Hazards` (ground fire).
+  - `Building` (turrets, walls, traps and the house) and `Hazards` (ground fire).
 - `Assets/Scripts/Core/Juice.cs`: hit-stop, camera kicks and floating damage numbers.
-- `Assets/Scripts/UI/HUD.cs`: placeholder immediate-mode UI.
+- `Assets/Scripts/UI/HUD.cs`: immediate-mode UI that works with clicks and taps.
 - `Assets/Shaders/`: `TDFH/Toon` (cel shading), `TDFH/Glow` (unlit, blooms) and `TDFH/InkOutline` (the outline pass).
 - `Assets/WebGLTemplates/TDFH/`: the browser page around the WebGL build.
 - `Assets/Editor/TDFHSetup.cs`: project setup (materials, post-processing, the outline renderer feature) and builds.
 
-Everything is drawn with primitive shapes and procedural sound, ready to swap for your Blender models, Mixamo animations and audio.
+Everything is drawn with primitive shapes and procedural sound, ready to swap for real models, animations and audio.
 
 ## Automated playtest
 
@@ -91,14 +82,25 @@ Everything is drawn with primitive shapes and procedural sound, ready to swap fo
 Builds/Windows/TowerDefenseForceHell.exe -autotest -hero vex -mission boss -logFile autotest.log
 ```
 
-`-hero` is `gunny` or `vex`, `-mission` is `hold` (level 1-1) or `boss` (level 1-2), and `-controls wasd` tests the WASD scheme. The bot plays honestly at 3× speed. It spends only the Scrap and Gold it earns and builds, upgrades, repairs and rebuilds towers. It spends skill points with the ultimate first, then the main damage ability. It farms the lanes in front of the towers, defends the Core when something gets close, takes on the boss at level 10 (or when the boss nears the Core), uses every ability, and logs state every 5 seconds. Its final `DONE` line is the balance report:
+`-hero` is `gunny` or `vex`, `-mission` is `hold` (level 1-1) or `boss` (level 1-2), and `-controls wasd` tests the WASD scheme. The bot plays one run at 3× speed and spends only the Scrap it earns. It:
 
-- the result, and the hero's level when the boss hatched and at the end
-- the boss's remaining health, and how many checkpoint towers are still standing
+- builds turrets from the top of the hill down, then upgrades and repairs them
+- picks cards: abilities first, then damage, then turrets and economy, and house walls when the house is hurting
+- keeps the hero on the side of the hilltop facing the biggest threat
+- fires every ability at the biggest threat
+- logs its state every 5 seconds
+
+Its final `DONE` line is the balance report:
+
+- the result
+- the hero's level when the boss arrived and at the end
+- the boss's remaining health
 - the most demons alive at once
-- the Core's lowest HP, and hero deaths
-- who got the kills: hero, towers, survivor squads or champions
-- how close any demon got to the Core
-- the match time and the run modifier
+- how many turrets it placed and upgraded
+- the house's lowest HP, and hero deaths
+- who got the kills: hero, turrets or the house
+- how close any demon got to the house
+- the run time
+- every card it picked
 
 It uses its own save file (`save_autotest.json`), so it never touches your progress. In the browser build, add `?autotest` to the page address to watch the same bot (its log goes to the browser console). Screenshots go to `%USERPROFILE%\AppData\LocalLow\Ashford Enclave\Tower Defense Force_ Hell\autotest`.

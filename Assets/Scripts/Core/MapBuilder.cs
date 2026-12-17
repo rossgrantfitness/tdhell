@@ -5,178 +5,153 @@ using UnityEngine.Rendering.Universal;
 
 namespace TDFH
 {
-    /// <summary>Builds the square map: three lanes (L, mid, 7) from the hell gate corner to the Enclave Core corner, checkpoint towers, build pads, ruins.</summary>
+    /// <summary>Builds the level: a scorched plain, the spiral hill with the house on top, the hell portal at its foot, build pads and scenery.</summary>
     public static class MapBuilder
     {
-        // Comic palette: light, warm ground and cool asphalt so dark, saturated demons pop against it.
-        static readonly Color Ground = new Color(.54f, .44f, .35f);
-        static readonly Color Road = new Color(.27f, .26f, .31f);
-        static readonly Color Curb = new Color(.74f, .71f, .66f);
-        static readonly Color Dash = new Color(1f, .82f, .25f);
-        static readonly Color PadSide = new Color(.48f, .56f, .5f);
-        static readonly Color PadRoad = new Color(.74f, .46f, .2f);
-        static readonly Color[] WallColors =
-        {
-            new Color(.7f, .36f, .28f), new Color(.78f, .66f, .5f), new Color(.34f, .55f, .58f),
-            new Color(.8f, .64f, .32f), new Color(.5f, .52f, .62f), new Color(.62f, .5f, .44f),
-        };
-        static readonly Color[] CarColors =
-        {
-            new Color(.85f, .2f, .15f), new Color(.2f, .45f, .8f), new Color(.95f, .75f, .2f),
-            new Color(.25f, .7f, .6f), new Color(.9f, .9f, .85f), new Color(.35f, .3f, .35f),
-        };
+        // Comic palette: a dark scorched plain so the bright hill, road and demons pop against it.
+        static readonly Color Plain = new Color(.33f, .2f, .17f);
+        static readonly Color PadLedge = new Color(.42f, .62f, .4f);
+        static readonly Color PadRoad = new Color(.78f, .48f, .2f);
+        static readonly Color Lava = new Color(1f, .4f, .08f);
 
         static Transform lights;
 
         public static void Build(GameManager gm)
         {
-            var cfg = gm.Cfg;
             var map = new GameObject("Map").transform;
             map.SetParent(gm.transform, false);
             lights = new GameObject("Lights").transform;
             lights.SetParent(map, false);
-            // Everything static goes under "Static" and gets merged into two meshes at the end (cheap to draw).
+            // Static scenery goes under "Static" and gets merged into two meshes at the end (cheap to draw).
             var root = new GameObject("Static").transform;
             root.SetParent(map, false);
 
-            gm.Lanes = new Vector3[cfg.lanes.Count][];
-            for (int i = 0; i < cfg.lanes.Count; i++) gm.Lanes[i] = cfg.lanes[i].points;
+            gm.Lanes = new[] { Hill.BuildPath(out var portal, out gm.LanePhi) };
+            gm.PortalPos = portal;
 
             Environment(gm);
 
-            // Ground (kept separate from the merged statics so it never shadows itself), plus scuffed patches for texture.
-            Prim.Make(PrimitiveType.Cube, map, new Vector3(0, -0.5f, 0), new Vector3(150, 1, 150), Ground, false, false).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            // The plain (kept separate from the merged statics so it never shadows itself). Its top sits just below y = 0
+            // so it never z-fights the foot of the road.
+            Prim.Make(PrimitiveType.Cube, map, new Vector3(0, -0.52f, 0), new Vector3(260, 1, 260), Plain, false, false).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Hill.BuildObject(map);
+
+            var rng = new System.Random(7);
+            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+
+            // Scorch patches and glowing lava cracks on the plain.
+            Color[] patch = { new Color(.27f, .16f, .14f), new Color(.4f, .26f, .2f), new Color(.22f, .12f, .12f) };
+            for (int i = 0; i < 70; i++)
             {
-                var prng = new System.Random(99);
-                float PR(float a, float b) => a + (float)prng.NextDouble() * (b - a);
-                Color[] patch = { new Color(.47f, .37f, .3f), new Color(.6f, .52f, .38f), new Color(.5f, .48f, .34f), new Color(.42f, .3f, .26f) };
-                for (int i = 0; i < 90; i++)
+                var p = RandomPlain(R, 6f, 75f);
+                float s = R(4, 13);
+                var g = Prim.Make(PrimitiveType.Cylinder, root, p + Vector3.up * (0.001f + (i % 8) * 0.0015f - 0.02f), new Vector3(s, 0.00001f, s * R(.5f, 1f)), patch[rng.Next(patch.Length)], false, false);
+                g.transform.rotation = Quaternion.Euler(0, R(0, 180), 0);
+            }
+            for (int i = 0; i < 26; i++)
+            {
+                var p = RandomPlain(R, 8f, 70f);
+                if (Geo.DistToPolyline(p, gm.Lanes[0]) < 5f) continue;
+                float yaw = R(0, 180);
+                for (int k = 0; k < 3; k++)
                 {
-                    var p = new Vector3(PR(-66, 66), 0.001f + (i % 8) * 0.0018f, PR(-66, 66));
-                    float s = PR(3, 11);
-                    var g = Prim.Make(PrimitiveType.Cylinder, root, p, new Vector3(s, 0.00001f, s * PR(.5f, 1f)), patch[prng.Next(patch.Length)], false, false); // paper-thin: no side faces for the ink pass to outline
-                    g.transform.rotation = Quaternion.Euler(0, PR(0, 180), 0);
+                    var seg = Prim.Make(PrimitiveType.Cube, root, p + Quaternion.Euler(0, yaw, 0) * new Vector3(0, -0.01f, k * 2.2f), new Vector3(R(.15f, .35f), 0.02f, R(2f, 3f)), Lava, true, false);
+                    seg.transform.rotation = Quaternion.Euler(0, yaw + R(-30, 30), 0);
                 }
             }
 
-            // Roads
-            foreach (var pts in gm.Lanes)
-            {
-                for (int i = 0; i < pts.Length - 1; i++)
-                {
-                    var a = pts[i]; var b = pts[i + 1];
-                    var rot = Quaternion.LookRotation(b - a);
-                    float len = Vector3.Distance(a, b);
-                    var road = Prim.Make(PrimitiveType.Cube, root, (a + b) * 0.5f + Vector3.up * 0.01f, new Vector3(6.5f, 0.02f, len), Road, false, false);
-                    road.transform.rotation = rot;
-                    // curbs
-                    var side = rot * Vector3.right;
-                    foreach (float sgn in new[] { -1f, 1f })
-                        Prim.Make(PrimitiveType.Cube, root, (a + b) * 0.5f + side * sgn * 3.35f + Vector3.up * 0.06f, new Vector3(0.35f, 0.12f, len), Curb, false, false).transform.rotation = rot;
-                    // dashed centre line
-                    for (float s = 2; s < len - 1; s += 4)
-                    {
-                        var p = Vector3.Lerp(a, b, s / len) + Vector3.up * 0.03f;
-                        Prim.Make(PrimitiveType.Cube, root, p, new Vector3(0.22f, 0.01f, 1.6f), Dash, false, false).transform.rotation = rot;
-                    }
-                }
-                for (int i = 1; i < pts.Length - 1; i++)
-                    Prim.Make(PrimitiveType.Cylinder, root, pts[i] + Vector3.up * 0.012f, new Vector3(6.5f, 0.01f, 6.5f), Road, false, false);
-            }
-            // One big hell gate in the corner, facing the map, all three lanes pour out of it.
-            HellGate(root, cfg.gatePos, Geo.Flat(-cfg.gatePos).normalized, 1.7f);
+            // The hell portal on the plain, facing the foot of the road.
+            HellGate(root, portal, gm.Lanes[0][2] - portal, 1.3f);
 
-            // Core
-            var coreDef = cfg.Building("core");
-            gm.Core = Building.Create(coreDef, cfg.corePos, null, gm.transform);
-
-            // Checkpoint towers: three per lane (outer, inner, base), pre-built, upgradable, repairable, rebuildable.
-            var tdef = cfg.Building("lanetower");
-            gm.TowerPads = new Pad[gm.Lanes.Length][];
-            float[] fracs = { 0.36f, 0.6f, 0.83f };
-            for (int l = 0; l < gm.Lanes.Length; l++)
+            // Rocks and dead trees around the foot of the hill.
+            for (int i = 0; i < 46; i++)
             {
-                var pts = gm.Lanes[l];
-                float L = Length(pts);
-                gm.TowerPads[l] = new Pad[fracs.Length];
-                for (int k = 0; k < fracs.Length; k++)
+                var p = RandomPlain(R, 2.5f, 26f);
+                if (Geo.DistToPolyline(p, gm.Lanes[0]) < 6f || Geo.FlatDist(p, portal) < 9f) continue;
+                if (rng.NextDouble() < 0.6)
                 {
-                    var p = PointAt(pts, L * fracs[k], out var dir);
-                    var perp = new Vector3(-dir.z, 0, dir.x);
-                    // Edge lanes put their towers on the inside of the square; the mid lane alternates sides.
-                    float side = Mathf.Sign(Vector3.Dot(perp, -Geo.Flat(p)));
-                    if (Geo.Flat(p).magnitude < 30f || Mathf.Abs(Vector3.Dot(perp, Geo.Flat(p).normalized)) < 0.3f) side = k % 2 == 0 ? 1 : -1;
-                    var pos = p + perp * side * 5.5f;
-                    var pad = AddPad(gm, root, pos, false, l);
-                    pad.fixedPad = true;
-                    pad.towerIndex = k;
-                    pad.laneS = L * fracs[k];
-                    gm.TowerPads[l][k] = pad;
-                    Building.Create(tdef, pos, pad, gm.transform);
+                    float s = R(1f, 3.2f);
+                    var rock = Prim.Make(PrimitiveType.Cube, root, p + Vector3.up * s * 0.3f, new Vector3(s, s * R(.5f, .9f), s * R(.7f, 1.2f)), new Color(.45f, .32f, .28f) * R(.85f, 1.1f));
+                    rock.transform.rotation = Quaternion.Euler(R(-12, 12), R(0, 90), R(-12, 12));
                 }
+                else DeadTree(root, p, R(2.5f, 4.5f), R);
             }
 
-            // Build pads along each lane
-            for (int l = 0; l < gm.Lanes.Length; l++)
-            {
-                var pts = gm.Lanes[l];
-                float L = Length(pts);
-                int step = 0;
-                for (float s = 9; s < L - 7; s += 6.5f, step++)
-                {
-                    var p = PointAt(pts, s, out var dir);
-                    var perp = new Vector3(-dir.z, 0, dir.x);
-                    if (step % 2 == 1 && s > 14 && s < L - 10) TryPad(gm, root, p, true, l);
-                    TryPad(gm, root, p + perp * 5.5f, false, l);
-                    TryPad(gm, root, p - perp * 5.5f, false, l);
-                }
-            }
+            // The house on the hilltop.
+            gm.Core = Building.Create(gm.Cfg.Building("core"), Hill.HousePos, null, gm.transform);
 
-            Ruins(gm, root);
+            // Torches around the edge of the hilltop.
+            for (int k = 0; k < 8; k++)
+            {
+                float a = Hill.StartAngle + 0.35f + k * Mathf.PI * 2f / 8f;
+                var p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (Hill.PlateauR - 0.8f) + Vector3.up * Hill.Top;
+                Prim.Make(PrimitiveType.Cylinder, root, p + Vector3.up * 0.8f, new Vector3(0.18f, 0.8f, 0.18f), new Color(.3f, .2f, .15f));
+                Prim.Make(PrimitiveType.Sphere, root, p + Vector3.up * 1.75f, Vector3.one * 0.45f, new Color(1f, .6f, .15f), true, false);
+            }
+            var hl = new GameObject("House Light").AddComponent<Light>();
+            hl.transform.SetParent(lights, false);
+            hl.transform.position = Hill.HousePos + Vector3.up * 6f;
+            hl.type = LightType.Point; hl.color = new Color(1f, .8f, .55f); hl.range = 22; hl.intensity = 2.5f;
+
+            // Build pads: turret pads on the ledges, wall/trap pads on the road.
+            Hill.Pads((p, road, phi) => AddPad(gm, map, p, road, phi));
+
             Baker.Bake(root, "map_static", true);
         }
 
-        static void TryPad(GameManager gm, Transform root, Vector3 p, bool lanePad, int lane)
+        static Vector3 RandomPlain(System.Func<float, float, float> R, float minOut, float maxOut)
         {
-            foreach (var o in gm.Pads) if (Geo.FlatDist(o.pos, p) < (lanePad || o.lanePad ? 4.5f : 3.4f)) return;
-            if (Geo.FlatDist(p, gm.Cfg.corePos) < 9f) return;
-            if (!lanePad)
-                foreach (var pts in gm.Lanes) if (Geo.DistToPolyline(p, pts) < 4.6f) return;
-            if (Mathf.Abs(p.x) > gm.Cfg.mapHalf - 2 || Mathf.Abs(p.z) > gm.Cfg.mapHalf - 2) return;
-            if (Geo.FlatDist(p, gm.Cfg.gatePos) < 16f) return;
-            AddPad(gm, root, p, lanePad, lane);
+            float a = R(0, Mathf.PI * 2f), d = Hill.OuterR + R(minOut, maxOut);
+            return new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
         }
 
-        static Pad AddPad(GameManager gm, Transform root, Vector3 p, bool lanePad, int lane)
+        static void DeadTree(Transform root, Vector3 p, float h, System.Func<float, float, float> R)
         {
-            var pad = new Pad { pos = p, lanePad = lanePad, lane = lane };
-            var size = lanePad ? new Vector3(6f, 0.05f, 2.6f) : new Vector3(2.8f, 0.08f, 2.8f);
-            var go = Prim.Make(PrimitiveType.Cube, root.parent, p + Vector3.up * 0.03f, size, lanePad ? PadRoad : PadSide, false, false); // pads stay separate: they recolor
-            if (lanePad) go.transform.rotation = Quaternion.LookRotation(gm.LaneDirAt(lane, p));
+            var bark = new Color(.24f, .17f, .14f);
+            var t = new GameObject("Tree").transform;
+            t.SetParent(root, false);
+            t.position = p;
+            t.rotation = Quaternion.Euler(0, R(0, 360), R(-6, 6));
+            Prim.Make(PrimitiveType.Cylinder, t, new Vector3(0, h * 0.5f, 0), new Vector3(0.35f, h * 0.5f, 0.35f), bark);
+            for (int k = 0; k < 3; k++)
+            {
+                var b = Prim.Make(PrimitiveType.Cube, t, new Vector3(0, h * (0.55f + 0.15f * k), 0), new Vector3(0.14f, 0.14f, h * 0.45f), bark);
+                b.transform.localRotation = Quaternion.Euler(-35f + 15f * k, k * 120f, 0);
+                b.transform.localPosition += b.transform.localRotation * new Vector3(0, 0, h * 0.2f);
+            }
+        }
+
+        static void AddPad(GameManager gm, Transform parent, Vector3 p, bool road, float phi)
+        {
+            var pad = new Pad { pos = p, lanePad = road, phi = phi };
+            var size = road ? new Vector3(4.4f, 0.05f, 2.2f) : new Vector3(2.7f, 0.1f, 2.7f);
+            var go = Prim.Make(PrimitiveType.Cube, parent, p + Vector3.up * 0.04f, size, road ? PadRoad : PadLedge, false, false); // pads stay separate: they recolor
+            go.transform.rotation = Quaternion.LookRotation(Hill.Tangent(phi));
             pad.visual = go.GetComponent<Renderer>();
             gm.Pads.Add(pad);
-            return pad;
         }
 
         public static void PaintPads(GameManager gm)
         {
             foreach (var pad in gm.Pads)
             {
-                Color c = pad.lanePad ? PadRoad : PadSide;
-                if (gm.buildMode && pad.Empty && !pad.fixedPad) c = pad.lanePad ? new Color(.95f, .55f, .2f) : new Color(.55f, .85f, .55f);
-                if (pad == gm.hoverPad) c = new Color(.95f, .9f, .5f);
-                if (pad == gm.selectedPad) c = new Color(1f, .8f, .3f);
-                var m = Mats.Get(c, pad == gm.selectedPad || pad == gm.hoverPad);
+                Color c = pad.lanePad ? PadRoad : PadLedge;
+                bool glow = false;
+                // Empty ledges light up when you can afford a turret (fixed colors only: every color is a cached material).
+                if (pad.Empty && !pad.lanePad && gm.InMatch && gm.Scrap >= 100) { c = new Color(.5f, .95f, .5f); glow = gm.buildMode; }
+                if (pad == gm.hoverPad) { c = new Color(.95f, .9f, .5f); glow = true; }
+                if (pad == gm.selectedPad) { c = new Color(1f, .8f, .3f); glow = true; }
+                var m = Mats.Get(c, glow);
                 if (pad.visual.sharedMaterial != m) pad.visual.sharedMaterial = m;
             }
         }
 
         static void HellGate(Transform root, Vector3 p, Vector3 dir, float scale = 1f)
         {
-            var g = new GameObject("Hell Gate").transform;
+            var g = new GameObject("Hell Portal").transform;
             g.SetParent(root, false);
             g.position = p;
-            g.rotation = Quaternion.LookRotation(dir);
+            g.rotation = Quaternion.LookRotation(Geo.Flat(dir));
             g.localScale = Vector3.one * scale;
             var stone = new Color(.36f, .14f, .13f);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(-4f, 4f, -1), new Vector3(1.6f, 8f, 1.6f), stone);
@@ -186,99 +161,26 @@ namespace TDFH
             Prim.Make(PrimitiveType.Cube, g, new Vector3(4.6f, 9.6f, -1), new Vector3(.5f, 2f, .5f), stone).transform.localRotation = Quaternion.Euler(0, 0, -20);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(0, 3.9f, -1.2f), new Vector3(6.4f, 7.6f, 0.3f), new Color(.9f, .2f, .03f), true);
             Prim.Make(PrimitiveType.Cube, g, new Vector3(0, 3.9f, -1.0f), new Vector3(4.4f, 5.8f, 0.3f), new Color(1f, .6f, .15f), true);
-            Prim.Make(PrimitiveType.Cylinder, g, new Vector3(0, 0.02f, -3), new Vector3(12, 0.01f, 9), new Color(.4f, .05f, .02f), true);
-            var light = new GameObject("Gate Light").AddComponent<Light>();
+            Prim.Make(PrimitiveType.Cylinder, g, new Vector3(0, 0.02f, -2.5f), new Vector3(7, 0.01f, 5), new Color(.3f, .04f, .02f), false, false);
+            var light = new GameObject("Portal Light").AddComponent<Light>();
             light.transform.SetParent(lights, false);
             light.transform.position = g.TransformPoint(new Vector3(0, 4, 2));
             light.type = LightType.Point; light.color = new Color(1f, .35f, .1f); light.range = 22; light.intensity = 6;
-        }
-
-        static void Ruins(GameManager gm, Transform root)
-        {
-            var rng = new System.Random(1337);
-            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
-            var placed = new List<Vector3>();
-            int tries = 0;
-            while (placed.Count < 70 && tries++ < 2000)
-            {
-                var p = new Vector3(R(-62, 62), 0, R(-62, 62));
-                bool bad = false;
-                foreach (var pts in gm.Lanes) if (Geo.DistToPolyline(p, pts) < 10f) { bad = true; break; }
-                if (bad) continue;
-                foreach (var pad in gm.Pads) if (Geo.FlatDist(pad.pos, p) < 6f) { bad = true; break; }
-                if (bad || Geo.FlatDist(p, gm.Cfg.corePos) < 14f || Geo.FlatDist(p, gm.Cfg.gatePos) < 16f) continue;
-                foreach (var q in placed) if (Geo.FlatDist(p, q) < 7f) { bad = true; break; }
-                if (bad) continue;
-                placed.Add(p);
-
-                // Keep ruins near the roads and the core low so they never hide the action from the isometric camera.
-                float laneDist = float.MaxValue;
-                foreach (var pts in gm.Lanes) laneDist = Mathf.Min(laneDist, Geo.DistToPolyline(p, pts));
-                laneDist = Mathf.Min(laneDist, Geo.FlatDist(p, gm.Cfg.corePos) - 6f);
-                float w = R(4, 9), d = R(4, 9), h = Mathf.Min(R(3, 16), 2.5f + (laneDist - 10f) * 0.6f);
-                var b = new GameObject("Ruin").transform;
-                b.SetParent(root, false);
-                b.position = p;
-                b.rotation = Quaternion.Euler(0, R(0, 90), 0);
-                var wallC = WallColors[rng.Next(WallColors.Length)] * R(.85f, 1.05f);
-                var trim = new Color(wallC.r * .6f, wallC.g * .6f, wallC.b * .65f);
-                Prim.Make(PrimitiveType.Cube, b, new Vector3(0, h / 2, 0), new Vector3(w, h, d), wallC);
-                Prim.Make(PrimitiveType.Cube, b, new Vector3(0, 0.4f, 0), new Vector3(w + 0.3f, 0.8f, d + 0.3f), trim); // plinth
-                // broken top
-                Prim.Make(PrimitiveType.Cube, b, new Vector3(w * .2f, h + 0.8f, 0), new Vector3(w * .5f, 1.6f, d * .7f), wallC * .9f).transform.localRotation = Quaternion.Euler(0, 0, R(-15, 15));
-                // rubble
-                for (int k = 0; k < 3; k++)
-                    Prim.Make(PrimitiveType.Cube, b, new Vector3(R(-w, w) * .6f, 0.3f, d * .5f + R(0.5f, 2f)), Vector3.one * R(.4f, .9f), trim).transform.localRotation = Quaternion.Euler(R(0, 40), R(0, 90), R(0, 40));
-                // lit / burning windows
-                int floors = Mathf.FloorToInt(h / 3);
-                for (int f = 0; f < floors; f++)
-                    for (int x = 0; x < 3; x++)
-                    {
-                        if (rng.NextDouble() > 0.22) continue;
-                        var col = rng.NextDouble() < 0.6 ? new Color(1f, .45f, .1f) : new Color(.9f, .75f, .4f);
-                        Prim.Make(PrimitiveType.Cube, b, new Vector3(-w * .3f + x * w * .3f, 1.6f + f * 3f, d / 2 + 0.02f), new Vector3(0.9f, 1.1f, 0.05f), col, true, false);
-                    }
-                if (rng.NextDouble() < 0.18)
-                {
-                    var fire = new GameObject("Fire").AddComponent<Light>();
-                    fire.transform.SetParent(lights, false);
-                    fire.transform.position = b.TransformPoint(new Vector3(0, h + 2, 0));
-                    fire.type = LightType.Point; fire.color = new Color(1f, .45f, .15f); fire.range = 14; fire.intensity = 3;
-                    Prim.Make(PrimitiveType.Sphere, b, new Vector3(0, h + 1.2f, 0), new Vector3(2.5f, 2f, 2.5f), new Color(1f, .5f, .1f), true, false);
-                }
-            }
-
-            // Wrecked cars scattered near (not on) the roads
-            for (int i = 0; i < 26; i++)
-            {
-                var p = new Vector3(R(-56, 56), 0, R(-56, 56));
-                bool bad = false;
-                foreach (var pts in gm.Lanes) { float dd = Geo.DistToPolyline(p, pts); if (dd < 4.5f || dd > 9f) bad = true; else { bad = false; break; } }
-                foreach (var pad in gm.Pads) if (Geo.FlatDist(pad.pos, p) < 3.5f) bad = true;
-                if (bad) continue;
-                var car = new GameObject("Wreck").transform;
-                car.SetParent(root, false);
-                car.position = p; car.rotation = Quaternion.Euler(0, R(0, 360), rng.NextDouble() < 0.2 ? 90 : 0);
-                var c = CarColors[rng.Next(CarColors.Length)];
-                Prim.Make(PrimitiveType.Cube, car, new Vector3(0, .5f, 0), new Vector3(1.9f, .8f, 4.2f), c);
-                Prim.Make(PrimitiveType.Cube, car, new Vector3(0, 1.1f, -.3f), new Vector3(1.7f, .6f, 2.2f), new Color(.55f, .75f, .85f)); // windows
-                Prim.Make(PrimitiveType.Cube, car, new Vector3(0, 1.43f, -.3f), new Vector3(1.75f, .08f, 2.25f), c * .85f); // roof
-            }
         }
 
         static void Environment(GameManager gm)
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            // Warm smoky haze far away only; the play space itself stays clear and bright.
-            RenderSettings.fogColor = new Color(.82f, .5f, .36f);
+            // Warm smoky haze far away only; the hill itself stays clear and bright.
+            RenderSettings.fogColor = new Color(.55f, .28f, .22f);
             float fm = gm.modifier != null ? gm.modifier.fogMult : 1f;
-            RenderSettings.fogStartDistance = 70f * fm;
-            RenderSettings.fogEndDistance = 230f * fm;
+            RenderSettings.fogStartDistance = 110f * fm;
+            RenderSettings.fogEndDistance = 260f * fm;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(.6f, .55f, .6f);
+            RenderSettings.ambientLight = new Color(.62f, .56f, .6f);
             // Toon shader globals (raw multipliers, so vectors rather than colors): cool violet shadows, soft rim light.
-            Shader.SetGlobalVector("_TDFH_ShadeColor", new Vector4(.58f, .5f, .7f, 1f));
+            Shader.SetGlobalVector("_TDFH_ShadeColor", new Vector4(.6f, .52f, .72f, 1f));
             Shader.SetGlobalFloat("_TDFH_Rim", 0.3f);
 
             var cam = Camera.main;
@@ -292,12 +194,17 @@ namespace TDFH
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = RenderSettings.fogColor;
             cam.fieldOfView = 40;
-            cam.farClipPlane = 400;
+            cam.farClipPlane = 450;
             if (cam.GetComponent<CameraRig>() == null) cam.gameObject.AddComponent<CameraRig>();
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            {
+                // The camera sits ~95 m from the hill: shadows have to reach that far.
+                urp.shadowDistance = Mathf.Max(urp.shadowDistance, 170f);
 #if UNITY_WEBGL && !UNITY_EDITOR
-            // Browsers have less GPU headroom: two shadow cascades instead of four.
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.shadowCascadeCount = 2;
+                // Browsers have less GPU headroom: two shadow cascades instead of four.
+                urp.shadowCascadeCount = 2;
 #endif
+            }
             var camData = cam.GetUniversalAdditionalCameraData();
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
@@ -317,11 +224,12 @@ namespace TDFH
             if (sun == null) { sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; }
             sun.color = new Color(1f, .9f, .78f);
             sun.intensity = 1.35f;
-            sun.shadowStrength = 0.7f;
+            sun.shadowStrength = 0.6f;
             sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(48, -35, 0);
+            // Light from behind the camera's left shoulder, so the cliffs facing the camera are lit.
+            sun.transform.rotation = Quaternion.Euler(50, 30, 0);
 
-            // Drifting embers over the whole city
+            // Drifting embers over the whole valley
             var ps = new GameObject("Embers").AddComponent<ParticleSystem>();
             ps.transform.SetParent(gm.transform, false);
             ps.transform.position = new Vector3(0, 0.5f, 0);
@@ -330,11 +238,11 @@ namespace TDFH
             main.loop = true; main.duration = 5f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(5f, 9f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.5f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.1f, 0.25f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, .5f, .1f), new Color(1f, .8f, .3f));
-            main.maxParticles = 700;
+            main.maxParticles = 600;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var em = ps.emission; em.rateOverTime = 90;
+            var em = ps.emission; em.rateOverTime = 70;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(130, 1, 130);
             var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
             vel.x = new ParticleSystem.MinMaxCurve(0.5f, 1.5f); vel.y = new ParticleSystem.MinMaxCurve(1f, 2.5f); vel.z = new ParticleSystem.MinMaxCurve(-0.5f, 0.5f);
@@ -343,26 +251,6 @@ namespace TDFH
             r.renderMode = ParticleSystemRenderMode.Billboard;
             r.shadowCastingMode = ShadowCastingMode.Off;
             ps.Play();
-        }
-
-        public static float Length(Vector3[] pts)
-        {
-            float L = 0;
-            for (int i = 0; i < pts.Length - 1; i++) L += Vector3.Distance(pts[i], pts[i + 1]);
-            return L;
-        }
-
-        public static Vector3 PointAt(Vector3[] pts, float s, out Vector3 dir)
-        {
-            for (int i = 0; i < pts.Length - 1; i++)
-            {
-                float seg = Vector3.Distance(pts[i], pts[i + 1]);
-                dir = Geo.Flat(pts[i + 1] - pts[i]).normalized;
-                if (s <= seg) return Vector3.Lerp(pts[i], pts[i + 1], s / seg);
-                s -= seg;
-            }
-            dir = Geo.Flat(pts[pts.Length - 1] - pts[pts.Length - 2]).normalized;
-            return pts[pts.Length - 1];
         }
     }
 }

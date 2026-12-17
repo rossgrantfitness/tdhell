@@ -9,7 +9,7 @@ namespace TDFH
     /// </summary>
     public class Vex : Hero
     {
-        static readonly float[] cdMax = { 6f, 12f, 7f, 70f };
+        static readonly float[] cdMax = { 6f, 12f, 7f, 50f };
         static readonly string[] abilityNames = { "Fan of Knives", "Molotov", "Tumble", "Thousand Cuts" };
         static readonly Color Steel = new Color(.85f, .9f, 1f);
 
@@ -24,8 +24,18 @@ namespace TDFH
         public override string Tagline => "Street kid who never misses. Fast and fragile. Every third knife ricochets to two more demons.";
         public override float[] CdMax => cdMax;
         public override string AbilityName(int i) => abilityNames[i];
-        public override float WeaponRange => 9f + RangeBonus;
-        protected override float WeaponInterval => 0.6f / AttackSpeed;
+        static readonly string[] blurbs =
+        {
+            "Throw seven knives in a fan down the hill.",
+            "Lob a firebomb that leaves a pool of fire on the road.",
+            "Dash across the hilltop; your next knife is empowered and ricochets.",
+            "A storm of spinning blades shreds every demon near you.",
+        };
+        public override string AbilityBlurb(int i) => blurbs[i];
+        public override float CastRange(int i) => i == 0 ? 14f : i == 1 ? 16f : i == 3 ? CutsR : 8f;
+        const float CutsR = 10f;
+        public override float WeaponRange => 10f + RangeBonus;
+        protected override float WeaponInterval => 0.5f / AttackSpeed;
         protected override bool KitBusy => dashT > 0;
         public override string StatusLine => (empowered ? "<color=#a0e0ff>EMPOWERED</color>" : $"Ricochet in {3 - knives % 3}") + " · " + base.StatusLine;
 
@@ -79,12 +89,12 @@ namespace TDFH
                 {
                     transform.rotation = Quaternion.LookRotation(dir);
                     float dmg = (25f + 38f * rank[0]) * AP + 0.45f * AD;
-                    DemonGrid.Query(Pos, 11f, hits);
+                    DemonGrid.Query(Pos, 15f, hits);
                     var done = new HashSet<Enemy>();
                     for (int k = 0; k < 7; k++)
                     {
                         var d = Quaternion.Euler(0, -24f + k * 8f, 0) * dir;
-                        var end = Pos + d * 10f;
+                        var end = Pos + d * 14f;
                         Fx.Tracer(Chest, end + Vector3.up, Steel, 0.09f, 0.12f);
                         int n = 0;
                         foreach (var e in hits)
@@ -101,7 +111,7 @@ namespace TDFH
                 }
                 case 1: // Molotov
                 {
-                    var p = Pos + Vector3.ClampMagnitude(to, 10f);
+                    var p = Reach(target, 16f);
                     float r = 3f + 0.3f * rank[1];
                     float dps = (18f + 24f * rank[1]) * AP + 0.2f * AD;
                     GameManager.I.Proj.Fire(Muzzle, null, p, 16f, 3f, 20f * AP, 2.5f, Team.Player, this, new Color(1f, .5f, .1f), 0.35f, 0, 0, 0,
@@ -143,14 +153,14 @@ namespace TDFH
                 {
                     var rot = Quaternion.Euler(0, spin + k * 60f, 0);
                     var f = rot * Vector3.forward;
-                    Fx.Tracer(Chest + f * 1.2f, Chest + f * 5f, Steel, 0.1f, 0.04f);
+                    Fx.Tracer(Chest + f * 1.2f, Chest + f * CutsR + Vector3.down * 3f, Steel, 0.1f, 0.04f);
                 }
                 cutsTick -= dt;
                 if (cutsTick <= 0)
                 {
                     cutsTick = 0.2f;
                     float dmg = (15f + 30f * rank[3]) * AP + 0.25f * AD;
-                    DemonGrid.Query(Pos, 5f, cutHits);
+                    DemonGrid.Query(Pos, CutsR, cutHits);
                     foreach (var e in cutHits) e.TakeDamage(dmg, this, Pierce);
                     if (cutHits.Count > 0) Sfx.Play(Sfx.I.hit, 0.4f);
                 }

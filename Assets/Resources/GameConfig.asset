@@ -12,64 +12,50 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2cebf08e3c31422409b03157840a7bf8, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Assembly-CSharp::TDFH.GameConfig
-  dataVersion: 5
-  startScrap: 400
-  coreHp: 6000
-  prepTime: 25
-  breakTime: 18
-  waveInterval: 26
-  squadInterval: 30
-  passiveGoldPerSec: 3
-  passiveXpPerSec: 2
-  xpShareRadius: 22
-  xpFarMult: 0.2
-  killScrapMult: 0.75
+  dataVersion: 6
+  startScrap: 300
+  coreHp: 2500
+  prepTime: 12
+  waveInterval: 20
+  killScrapMult: 1.9
   sellRefund: 0.7
-  waveClearScrapBase: 100
-  waveClearScrapPerWave: 20
-  waveClearXpPerWave: 90
-  laneTowerRepairPerHp: 0.1
-  laneTowerRebuild: 500
-  demonChampionRespawn: 35
-  gateBurnRadius: 24
-  gateBurnPerSec: 0.03
-  mapHalf: 56
-  corePos: {x: 47, y: 0, z: -47}
-  gatePos: {x: -50, y: 0, z: 50}
+  repairPerHp: 0.12
+  cardRerolls: 1
+  enemySpeedMult: 1.35
   hero:
     name: Gunny
-    baseHp: 620
-    hpPerLevel: 92
-    baseAd: 22
-    adPerLevel: 4.2
-    moveSpeed: 7.5
+    baseHp: 650
+    hpPerLevel: 55
+    baseAd: 24
+    adPerLevel: 3.2
+    moveSpeed: 7
     armor: 0.15
     regen: 4
-    xpBase: 200
-    xpGrowth: 100
-    respawnBase: 8
-    respawnPerLevel: 1.1
-    passiveRadius: 10
+    xpBase: 35
+    xpGrowth: 28
+    respawnBase: 6
+    respawnPerLevel: 0.3
+    passiveRadius: 12
     passiveFireRate: 0.15
   vex:
     name: Vex
-    baseHp: 520
-    hpPerLevel: 78
-    baseAd: 25
-    adPerLevel: 4.6
-    moveSpeed: 8.6
+    baseHp: 560
+    hpPerLevel: 48
+    baseAd: 31
+    adPerLevel: 4.2
+    moveSpeed: 8
     armor: 0.08
     regen: 3.5
-    xpBase: 200
-    xpGrowth: 100
-    respawnBase: 8
-    respawnPerLevel: 1.1
-    passiveRadius: 10
+    xpBase: 35
+    xpGrowth: 28
+    respawnBase: 6
+    respawnPerLevel: 0.3
+    passiveRadius: 12
     passiveFireRate: 0.15
   buildings:
   - id: mg
     name: MG Nest
-    desc: Fast, steady fire.
+    desc: Fast, steady fire. Covers its own road and the turn above.
     kind: 0
     buildable: 1
     lanePad: 0
@@ -87,9 +73,29 @@ MonoBehaviour:
     upgradeMult: 1.45
     color: {r: 0.55, g: 0.5, b: 0.35, a: 1}
     size: {x: 1.6, y: 1.2, z: 1.6}
+  - id: flamer
+    name: Flamethrower
+    desc: Short range cone that melts the swarm on its road.
+    kind: 0
+    buildable: 1
+    lanePad: 0
+    cost: 150
+    hp: 350
+    damage: 7
+    range: 7
+    minRange: 0
+    fireInterval: 0.12
+    shot: 2
+    aoe: 0
+    slow: 0
+    pierce: 0
+    oneShot: 0
+    upgradeMult: 1.45
+    color: {r: 0.6, g: 0.25, b: 0.1, a: 1}
+    size: {x: 1.4, y: 1.4, z: 1.4}
   - id: sniper
     name: Sniper Perch
-    desc: Long range, armor-piercing. Kills Brutes.
+    desc: Long range, armor-piercing. Kills Brutes and Knights.
     kind: 0
     buildable: 1
     lanePad: 0
@@ -109,7 +115,7 @@ MonoBehaviour:
     size: {x: 1.2, y: 3.2, z: 1.2}
   - id: mortar
     name: Mortar
-    desc: Area damage. Can't hit close.
+    desc: Big area damage. Can't hit close.
     kind: 0
     buildable: 1
     lanePad: 0
@@ -127,26 +133,6 @@ MonoBehaviour:
     upgradeMult: 1.45
     color: {r: 0.4, g: 0.4, b: 0.45, a: 1}
     size: {x: 1.8, y: 1, z: 1.8}
-  - id: flamer
-    name: Flamethrower
-    desc: Short range cone that melts fodder.
-    kind: 0
-    buildable: 1
-    lanePad: 0
-    cost: 150
-    hp: 350
-    damage: 7
-    range: 6.5
-    minRange: 0
-    fireInterval: 0.12
-    shot: 2
-    aoe: 0
-    slow: 0
-    pierce: 0
-    oneShot: 0
-    upgradeMult: 1.45
-    color: {r: 0.6, g: 0.25, b: 0.1, a: 1}
-    size: {x: 1.4, y: 1.4, z: 1.4}
   - id: radio
     name: Radio Tower
     desc: Nearby turrets fire 20% faster.
@@ -186,7 +172,7 @@ MonoBehaviour:
     oneShot: 0
     upgradeMult: 1.45
     color: {r: 0.5, g: 0.45, b: 0.3, a: 1}
-    size: {x: 5.5, y: 1.2, z: 1.4}
+    size: {x: 5.2, y: 1.2, z: 1.4}
   - id: barricade
     name: Car Barricade
     desc: Blocks the road. Tough.
@@ -206,7 +192,7 @@ MonoBehaviour:
     oneShot: 0
     upgradeMult: 1.45
     color: {r: 0.35, g: 0.15, b: 0.12, a: 1}
-    size: {x: 5.8, y: 1.6, z: 2.4}
+    size: {x: 5.4, y: 1.6, z: 2.4}
   - id: spikes
     name: Spike Strip
     desc: Damages and slows demons on top.
@@ -226,7 +212,7 @@ MonoBehaviour:
     oneShot: 0
     upgradeMult: 1.45
     color: {r: 0.3, g: 0.3, b: 0.3, a: 1}
-    size: {x: 5, y: 0.12, z: 2.4}
+    size: {x: 4.8, y: 0.12, z: 2.4}
   - id: propane
     name: Propane Mine
     desc: One big explosion.
@@ -247,38 +233,18 @@ MonoBehaviour:
     upgradeMult: 1.45
     color: {r: 0.8, g: 0.15, b: 0.1, a: 1}
     size: {x: 0.8, y: 0.9, z: 0.8}
-  - id: lanetower
-    name: Checkpoint Tower
-    desc: Heavy piercing gun. Upgrade, repair, rebuild.
-    kind: 4
-    buildable: 0
-    lanePad: 0
-    cost: 250
-    hp: 4000
-    damage: 60
-    range: 14
-    minRange: 0
-    fireInterval: 0.55
-    shot: 0
-    aoe: 0
-    slow: 0
-    pierce: 0.4
-    oneShot: 0
-    upgradeMult: 1.35
-    color: {r: 0.3, g: 0.35, b: 0.45, a: 1}
-    size: {x: 2.4, y: 5.5, z: 2.4}
   - id: core
-    name: Enclave Core
+    name: The House
     desc: 
     kind: 5
     buildable: 0
     lanePad: 0
     cost: 0
-    hp: 6000
-    damage: 100
-    range: 14
+    hp: 2500
+    damage: 30
+    range: 16
     minRange: 0
-    fireInterval: 0.35
+    fireInterval: 0.4
     shot: 0
     aoe: 0
     slow: 0
@@ -296,7 +262,7 @@ MonoBehaviour:
     cost: 0
     hp: 200
     damage: 10
-    range: 10
+    range: 12
     minRange: 0
     fireInterval: 0.2
     shot: 0
@@ -308,6 +274,26 @@ MonoBehaviour:
     color: {r: 0.7, g: 0.55, b: 0.2, a: 1}
     size: {x: 1, y: 1, z: 1}
   enemies:
+  - id: damned
+    name: Damned Soul
+    hp: 22
+    speed: 3.3
+    damage: 5
+    attackInterval: 0.9
+    range: 0.9
+    aggro: 4
+    armor: 0
+    ranged: 0
+    runner: 0
+    siege: 0
+    elite: 0
+    boss: 0
+    ignoreTurrets: 1
+    xp: 1.5
+    scrap: 0.4
+    embers: 0
+    color: {r: 0.98, g: 0.66, b: 0.55, a: 1}
+    size: {x: 0.55, y: 0.95, z: 0.55}
   - id: possessed
     name: Possessed
     hp: 90
@@ -322,13 +308,8 @@ MonoBehaviour:
     siege: 0
     elite: 0
     boss: 0
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
+    ignoreTurrets: 0
     xp: 6
-    gold: 2
     scrap: 2
     embers: 0
     color: {r: 0.52, g: 0.8, b: 0.38, a: 1}
@@ -347,13 +328,8 @@ MonoBehaviour:
     siege: 0
     elite: 0
     boss: 0
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
+    ignoreTurrets: 0
     xp: 8
-    gold: 3
     scrap: 2
     embers: 0
     color: {r: 0.98, g: 0.2, b: 0.14, a: 1}
@@ -361,7 +337,7 @@ MonoBehaviour:
   - id: hound
     name: Hellhound
     hp: 70
-    speed: 7.5
+    speed: 7
     damage: 14
     attackInterval: 0.8
     range: 1
@@ -372,13 +348,8 @@ MonoBehaviour:
     siege: 0
     elite: 0
     boss: 0
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
+    ignoreTurrets: 0
     xp: 10
-    gold: 4
     scrap: 3
     embers: 0
     color: {r: 1, g: 0.5, b: 0.08, a: 1}
@@ -397,13 +368,8 @@ MonoBehaviour:
     siege: 0
     elite: 0
     boss: 0
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
+    ignoreTurrets: 0
     xp: 40
-    gold: 15
     scrap: 10
     embers: 0
     color: {r: 0.58, g: 0.32, b: 0.78, a: 1}
@@ -415,20 +381,15 @@ MonoBehaviour:
     damage: 60
     attackInterval: 2.2
     range: 1.8
-    aggro: 14
+    aggro: 10
     armor: 0.3
     ranged: 0
     runner: 0
     siege: 1
     elite: 0
     boss: 0
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
+    ignoreTurrets: 0
     xp: 60
-    gold: 20
     scrap: 15
     embers: 0
     color: {r: 0.45, g: 0.55, b: 0.7, a: 1}
@@ -447,21 +408,16 @@ MonoBehaviour:
     siege: 0
     elite: 1
     boss: 0
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
+    ignoreTurrets: 0
     xp: 200
-    gold: 60
     scrap: 40
     embers: 1
     color: {r: 0.2, g: 0.16, b: 0.22, a: 1}
     size: {x: 1.3, y: 3.4, z: 1.3}
   - id: butcher
     name: The Butcher
-    hp: 16000
-    speed: 1.7
+    hp: 15000
+    speed: 2.6
     damage: 90
     attackInterval: 1.6
     range: 2.2
@@ -472,673 +428,62 @@ MonoBehaviour:
     siege: 0
     elite: 0
     boss: 1
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
+    ignoreTurrets: 0
     xp: 1500
-    gold: 400
     scrap: 300
     embers: 10
     color: {r: 0.9, g: 0.55, b: 0.48, a: 1}
     size: {x: 3.4, y: 5, z: 3}
-  - id: damned
-    name: Damned Soul
-    hp: 22
-    speed: 3.3
-    damage: 4
-    attackInterval: 0.9
-    range: 0.9
-    aggro: 4
-    armor: 0
-    ranged: 0
-    runner: 0
-    siege: 0
-    elite: 0
-    boss: 0
-    champion: 0
-    ability: 
-    abilityCd: 8
-    abilityDmg: 100
-    abilityRadius: 4
-    xp: 1.5
-    gold: 0.4
-    scrap: 0.4
-    embers: 0
-    color: {r: 0.98, g: 0.66, b: 0.55, a: 1}
-    size: {x: 0.55, y: 0.95, z: 0.55}
-  - id: gorehorn
-    name: Gorehorn
-    hp: 2400
-    speed: 2.6
-    damage: 55
-    attackInterval: 1.2
-    range: 1.8
-    aggro: 10
-    armor: 0.3
-    ranged: 0
-    runner: 0
-    siege: 0
-    elite: 0
-    boss: 0
-    champion: 1
-    ability: slam
-    abilityCd: 7
-    abilityDmg: 140
-    abilityRadius: 4.5
-    xp: 260
-    gold: 120
-    scrap: 60
-    embers: 1
-    color: {r: 0.75, g: 0.18, b: 0.12, a: 1}
-    size: {x: 1.6, y: 3.2, z: 1.6}
-  - id: cinderwitch
-    name: The Cinder Witch
-    hp: 1600
-    speed: 2.4
-    damage: 38
-    attackInterval: 1.3
-    range: 9
-    aggro: 13
-    armor: 0.15
-    ranged: 1
-    runner: 0
-    siege: 0
-    elite: 0
-    boss: 0
-    champion: 1
-    ability: fireball
-    abilityCd: 6
-    abilityDmg: 120
-    abilityRadius: 3.5
-    xp: 260
-    gold: 120
-    scrap: 60
-    embers: 1
-    color: {r: 1, g: 0.45, b: 0.1, a: 1}
-    size: {x: 1.1, y: 2.8, z: 1.1}
-  - id: bloatlord
-    name: The Bloat Lord
-    hp: 3200
-    speed: 2
-    damage: 45
-    attackInterval: 1.5
-    range: 1.8
-    aggro: 9
-    armor: 0.2
-    ranged: 0
-    runner: 0
-    siege: 0
-    elite: 0
-    boss: 0
-    champion: 1
-    ability: summon
-    abilityCd: 10
-    abilityDmg: 0
-    abilityRadius: 3
-    xp: 260
-    gold: 120
-    scrap: 60
-    embers: 1
-    color: {r: 0.5, g: 0.62, b: 0.3, a: 1}
-    size: {x: 2.2, y: 2.6, z: 2.2}
   missions:
-  - name: 1-1  ASHFORD CROSSROADS
+  - name: 1-1  THE HILL
     bossId: butcher
-    cocoonTime: 210
+    cocoonTime: 200
     countMult: 1
-    hpPerWave: 0.025
-    dmgPerWave: 0.02
+    hpPerWave: 0.065
+    dmgPerWave: 0.03
     bossHpMult: 1
-    brief: The thing with the meat hook is growing inside a cocoon at the hell gate. When it hatches it will walk one of the three roads to the Enclave.
-  - name: 1-2  THE MEAT MARKET
+    brief: The last house on the hill. Demons pour out of a hell portal at the foot of the road and climb to the top. Hold them off until the Butcher comes up the road, then put him down.
+  - name: 1-2  NIGHT OF THE BUTCHER
     bossId: butcher
     cocoonTime: 180
-    countMult: 1.2
-    hpPerWave: 0.03
-    dmgPerWave: 0.02
-    bossHpMult: 1.3
+    countMult: 1.15
+    hpPerWave: 0.08
+    dmgPerWave: 0.03
+    bossHpMult: 1.2
     brief: He came back. Bigger, hungrier, and the horde is thicker than ever. Less time to get strong.
   waveGen:
   - enemyId: damned
     fromWave: 1
-    baseCount: 30
-    perWave: 3.5
-    maxCount: 140
+    baseCount: 24
+    perWave: 4.2
+    maxCount: 95
   - enemyId: possessed
     fromWave: 1
-    baseCount: 6
+    baseCount: 4.5
     perWave: 1.3
-    maxCount: 45
+    maxCount: 33
   - enemyId: imp
     fromWave: 2
-    baseCount: 3
-    perWave: 0.8
-    maxCount: 28
+    baseCount: 2.5
+    perWave: 0.9
+    maxCount: 18
   - enemyId: hound
-    fromWave: 5
-    baseCount: 3
-    perWave: 0.6
-    maxCount: 20
+    fromWave: 4
+    baseCount: 3.5
+    perWave: 0.85
+    maxCount: 16
   - enemyId: brute
+    fromWave: 5
+    baseCount: 1
+    perWave: 0.38
+    maxCount: 7
+  - enemyId: siege
     fromWave: 7
     baseCount: 1
-    perWave: 0.25
-    maxCount: 8
-  - enemyId: siege
-    fromWave: 10
-    baseCount: 1
-    perWave: 0.2
-    maxCount: 6
-  - enemyId: knight
-    fromWave: 9
-    baseCount: 0.6
-    perWave: 0.1
+    perWave: 0.27
     maxCount: 4
-  champions:
-  - id: father
-    name: Father Ash
-    title: Exorcist
-    hp: 850
-    hpPerLevel: 85
-    damage: 17
-    dmgPerLevel: 2.6
-    range: 8
-    attackInterval: 1.1
-    speed: 4
-    armor: 0.15
-    ability: smite
-    abilityCd: 8
-    abilityDmg: 90
-    abilityRadius: 4.5
-    respawnBase: 14
-    respawnPerLevel: 1.5
-    color: {r: 0.85, g: 0.85, b: 0.8, a: 1}
-  - id: bigdee
-    name: Big Dee
-    title: Bruiser
-    hp: 1300
-    hpPerLevel: 125
-    damage: 23
-    dmgPerLevel: 3.4
-    range: 2
-    attackInterval: 1
-    speed: 4.2
-    armor: 0.3
-    ability: slam
-    abilityCd: 8
-    abilityDmg: 95
-    abilityRadius: 4.5
-    respawnBase: 14
-    respawnPerLevel: 1.5
-    color: {r: 0.3, g: 0.45, b: 0.85, a: 1}
-  - id: unitzero
-    name: Unit Zero
-    title: Railgunner
-    hp: 800
-    hpPerLevel: 80
-    damage: 26
-    dmgPerLevel: 3.8
-    range: 13
-    attackInterval: 1.4
-    speed: 4
-    armor: 0.2
-    ability: rail
-    abilityCd: 7
-    abilityDmg: 130
-    abilityRadius: 1.2
-    respawnBase: 14
-    respawnPerLevel: 1.5
-    color: {r: 0.5, g: 0.8, b: 0.75, a: 1}
-  demonChampions:
-  - gorehorn
-  - bloatlord
-  - cinderwitch
-  waves:
-  - groups:
-    - enemyId: damned
-      count: 56
-    - enemyId: possessed
-      count: 13
-    - enemyId: imp
-      count: 7
-    spawnInterval: 0.14
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 76
-    - enemyId: possessed
-      count: 18
-    - enemyId: imp
-      count: 10
-    spawnInterval: 0.13111112
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 96
-    - enemyId: possessed
-      count: 23
-    - enemyId: imp
-      count: 13
-    - enemyId: hound
-      count: 4
-    spawnInterval: 0.12222222
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 116
-    - enemyId: possessed
-      count: 28
-    - enemyId: imp
-      count: 16
-    - enemyId: hound
-      count: 8
-    - enemyId: brute
-      count: 2
-    - enemyId: knight
-      count: 1
-    spawnInterval: 0.11333333
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 136
-    - enemyId: possessed
-      count: 33
-    - enemyId: imp
-      count: 19
-    - enemyId: hound
-      count: 12
-    - enemyId: brute
-      count: 3
-    - enemyId: knight
-      count: 1
-    spawnInterval: 0.104444444
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 156
-    - enemyId: possessed
-      count: 38
-    - enemyId: imp
-      count: 22
-    - enemyId: hound
-      count: 16
-    - enemyId: brute
-      count: 5
-    - enemyId: siege
-      count: 2
-    - enemyId: knight
-      count: 1
-    spawnInterval: 0.09555555
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 176
-    - enemyId: possessed
-      count: 43
-    - enemyId: imp
-      count: 25
-    - enemyId: hound
-      count: 20
-    - enemyId: brute
-      count: 6
-    - enemyId: siege
-      count: 3
-    - enemyId: knight
-      count: 2
-    spawnInterval: 0.086666666
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 196
-    - enemyId: possessed
-      count: 48
-    - enemyId: imp
-      count: 28
-    - enemyId: hound
-      count: 24
-    - enemyId: brute
-      count: 8
-    - enemyId: siege
-      count: 5
-    - enemyId: knight
-      count: 2
-    spawnInterval: 0.07777777
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 216
-    - enemyId: possessed
-      count: 53
-    - enemyId: imp
-      count: 31
-    - enemyId: hound
-      count: 28
-    - enemyId: brute
-      count: 9
-    - enemyId: siege
-      count: 6
-    - enemyId: knight
-      count: 3
-    spawnInterval: 0.06888889
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 354
-    - enemyId: possessed
-      count: 87
-    - enemyId: imp
-      count: 51
-    - enemyId: hound
-      count: 48
-    - enemyId: brute
-      count: 16
-    - enemyId: siege
-      count: 12
-    - enemyId: knight
-      count: 5
-    spawnInterval: 0.06
-    hellstorm: 1
-  bossWaves:
-  - groups:
-    - enemyId: damned
-      count: 60
-    - enemyId: possessed
-      count: 20
-    - enemyId: imp
-      count: 10
-    spawnInterval: 0.13
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 85
-    - enemyId: possessed
-      count: 25
-    - enemyId: imp
-      count: 13
-    - enemyId: hound
-      count: 8
-    - enemyId: brute
-      count: 1
-    spawnInterval: 0.11749999
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 110
-    - enemyId: possessed
-      count: 30
-    - enemyId: imp
-      count: 15
-    - enemyId: hound
-      count: 10
-    - enemyId: brute
-      count: 3
-    - enemyId: siege
-      count: 1
-    - enemyId: knight
-      count: 1
-    spawnInterval: 0.105
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 130
-    - enemyId: possessed
-      count: 34
-    - enemyId: imp
-      count: 17
-    - enemyId: hound
-      count: 14
-    - enemyId: brute
-      count: 5
-    - enemyId: siege
-      count: 3
-    - enemyId: knight
-      count: 2
-    spawnInterval: 0.0925
-    hellstorm: 0
-  - groups:
-    - enemyId: damned
-      count: 165
-    - enemyId: possessed
-      count: 38
-    - enemyId: imp
-      count: 18
-    - enemyId: hound
-      count: 14
-    - enemyId: brute
-      count: 5
-    - enemyId: siege
-      count: 3
-    - enemyId: knight
-      count: 2
-    - enemyId: butcher
-      count: 1
-    spawnInterval: 0.08
-    hellstorm: 1
-  items:
-  - id: boots
-    name: Combat Boots
-    cost: 300
-    ad: 0
-    attackSpeed: 0
-    move: 1.5
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +1.5 move speed
-  - id: hollow
-    name: Hollow Points
-    cost: 450
-    ad: 15
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +15 attack damage
-  - id: kevlar
-    name: Kevlar
-    cost: 400
-    ad: 0
-    attackSpeed: 0
-    move: 0
-    armor: 0.12
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +12% armor
-  - id: medkit
-    name: Field Medkit
-    cost: 350
-    ad: 0
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 6
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +6 HP/s regen
-  - id: rosary
-    name: Rosary
-    cost: 500
-    ad: 0
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0.25
-    range: 0
-    pierce: 0
-    desc: +25% ability damage
-  - id: mag
-    name: Extended Mag
-    cost: 550
-    ad: 0
-    attackSpeed: 0.25
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +25% attack speed
-  - id: scope
-    name: Scope
-    cost: 650
-    ad: 10
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 2
-    pierce: 0
-    desc: +2 range, +10 AD
-  - id: stims
-    name: Combat Stims
-    cost: 750
-    ad: 0
-    attackSpeed: 0.15
-    move: 1
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +15% atk speed, +1 move
-  - id: jerry
-    name: Jerry Can Armor
-    cost: 800
-    ad: 0
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 350
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +350 max HP
-  - id: belt
-    name: Grenadier's Belt
-    cost: 900
-    ad: 0
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 25
-    abilityPower: 0.2
-    range: 0
-    pierce: 0
-    desc: -20% cooldowns, +20% ability dmg
-  - id: saint
-    name: Saint's Bullet
-    cost: 1400
-    ad: 35
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0.4
-    desc: +35 AD, ignore 40% armor
-  - id: slug
-    name: Hellforged Slug
-    cost: 2200
-    ad: 60
-    attackSpeed: 0.2
-    move: 0
-    armor: 0
-    hp: 0
-    regen: 0
-    haste: 0
-    abilityPower: 0
-    range: 0
-    pierce: 0
-    desc: +60 AD, +20% atk speed. Boss killer.
-  - id: censer
-    name: Exorcist's Censer
-    cost: 2000
-    ad: 0
-    attackSpeed: 0
-    move: 0
-    armor: 0
-    hp: 250
-    regen: 0
-    haste: 25
-    abilityPower: 0.5
-    range: 0
-    pierce: 0
-    desc: +50% ability dmg, -20% cooldowns, +250 HP
-  rifleman:
-    name: Rifleman
-    hp: 140
-    damage: 11
-    range: 9
-    interval: 0.9
-    speed: 3.2
-    color: {r: 0.3, g: 0.45, b: 0.75, a: 1}
-  shotgunner:
-    name: Shotgunner
-    hp: 200
-    damage: 24
-    range: 5
-    interval: 1.2
-    speed: 3.2
-    color: {r: 0.25, g: 0.35, b: 0.6, a: 1}
-  lanes:
-  - name: L LANE
-    points:
-    - {x: -47, y: 0, z: 41}
-    - {x: -48, y: 0, z: 12}
-    - {x: -47, y: 0, z: -18}
-    - {x: -46, y: 0, z: -46}
-    - {x: -18, y: 0, z: -47}
-    - {x: 12, y: 0, z: -48}
-    - {x: 41, y: 0, z: -47}
-  - name: MID LANE
-    points:
-    - {x: -42, y: 0, z: 42}
-    - {x: -26, y: 0, z: 24}
-    - {x: -8, y: 0, z: 8}
-    - {x: 8, y: 0, z: -8}
-    - {x: 24, y: 0, z: -26}
-    - {x: 41, y: 0, z: -41}
-  - name: 7 LANE
-    points:
-    - {x: -41, y: 0, z: 47}
-    - {x: -12, y: 0, z: 48}
-    - {x: 18, y: 0, z: 47}
-    - {x: 46, y: 0, z: 46}
-    - {x: 47, y: 0, z: 18}
-    - {x: 48, y: 0, z: -12}
-    - {x: 47, y: 0, z: -41}
+  - enemyId: knight
+    fromWave: 8
+    baseCount: 0.7
+    perWave: 0.17
+    maxCount: 3

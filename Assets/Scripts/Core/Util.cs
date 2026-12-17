@@ -182,13 +182,39 @@ namespace TDFH
         static Mouse M => Mouse.current;
         public static Gamepad Pad => Gamepad.current;
 
+        static Touchscreen T => Touchscreen.current;
+        static float lastTouch = -10f;
+        static int touchFrame = -1;
+        static Vector2 touchPos;
+
+        /// <summary>Tracks the touchscreen once per frame: a tap counts as a left click at the finger.</summary>
+        static void PollTouch()
+        {
+            if (touchFrame == Time.frameCount) return;
+            touchFrame = Time.frameCount;
+            var t = T;
+            if (t == null) return;
+            var pt = t.primaryTouch;
+            if (pt.press.isPressed || pt.press.wasPressedThisFrame || pt.press.wasReleasedThisFrame)
+            {
+                touchPos = pt.position.ReadValue();
+                lastTouch = Time.unscaledTime;
+            }
+        }
+
+        /// <summary>True for a short while after any touch: the browser also fires fake mouse clicks for taps, which must be ignored.</summary>
+        public static bool UsingTouch { get { PollTouch(); return Time.unscaledTime - lastTouch < 0.8f; } }
+        /// <summary>A finger went down this frame.</summary>
+        public static bool TouchTap { get { PollTouch(); return T != null && T.primaryTouch.press.wasPressedThisFrame; } }
+        public static Vector2 TouchPos { get { PollTouch(); return touchPos; } }
+
         public static bool Down(Key k) => K != null && K[k].wasPressedThisFrame;
         public static bool Held(Key k) => K != null && K[k].isPressed;
-        public static bool RightClick => M != null && M.rightButton.wasPressedThisFrame;
-        public static bool RightHeld => M != null && M.rightButton.isPressed;
-        public static bool LeftClick => M != null && M.leftButton.wasPressedThisFrame;
+        public static bool RightClick => M != null && M.rightButton.wasPressedThisFrame && !UsingTouch;
+        public static bool RightHeld => M != null && M.rightButton.isPressed && !UsingTouch;
+        public static bool LeftClick => TouchTap || (M != null && M.leftButton.wasPressedThisFrame && !UsingTouch);
         public static bool MiddleHeld => M != null && M.middleButton.isPressed;
-        public static Vector2 MousePos => M != null ? M.position.ReadValue() : new Vector2(Screen.width / 2f, Screen.height / 2f);
+        public static Vector2 MousePos => UsingTouch ? TouchPos : M != null ? M.position.ReadValue() : new Vector2(Screen.width / 2f, Screen.height / 2f);
         public static Vector2 MouseDelta => M != null ? M.delta.ReadValue() : Vector2.zero;
         public static float Scroll => M != null ? M.scroll.ReadValue().y : 0f;
         public static Vector2 LStick => Pad != null ? Pad.leftStick.ReadValue() : Vector2.zero;
@@ -196,24 +222,56 @@ namespace TDFH
         public static bool PadDown(System.Func<Gamepad, ButtonControl> b) => Pad != null && b(Pad).wasPressedThisFrame;
         public static bool PadHeld(System.Func<Gamepad, ButtonControl> b) => Pad != null && b(Pad).isPressed;
 
-        /// <summary>Mouse position on the ground plane (y = 0).</summary>
+        /// <summary>Where the mouse (or finger) points on the terrain: marches the camera ray down onto the hill.</summary>
         public static bool MouseGround(out Vector3 p)
         {
             p = Vector3.zero;
             var cam = Camera.main;
             if (cam == null) return false;
-            var ray = cam.ScreenPointToRay(MousePos);
-            if (Mathf.Abs(ray.direction.y) < 1e-4f) return false;
-            float t = -ray.origin.y / ray.direction.y;
-            if (t < 0) return false;
-            p = ray.origin + ray.direction * t;
-            p.y = 0;
-            return true;
+            return Geo.RayGround(cam.ScreenPointToRay(MousePos), out p);
         }
     }
 
     public static class Geo
     {
+        /// <summary>Terrain height at a point (the hill sets this; flat ground by default).</summary>
+        public static System.Func<Vector3, float> Ground = p => 0f;
+        /// <summary>Highest the terrain gets, where ray marching starts.</summary>
+        public static float GroundTop = 8.5f;
+
+        public static bool RayGround(Ray ray, out Vector3 p)
+        {
+            p = Vector3.zero;
+            var o = ray.origin; var d = ray.direction;
+            if (d.y > -1e-4f) return false;
+            float t0 = Mathf.Max(0f, (GroundTop - o.y) / d.y), t1 = -o.y / d.y;
+            if (t1 < 0) return false;
+            float prev = t0;
+            for (float t = t0; ; t += 0.3f)
+            {
+                if (t > t1) t = t1;
+                var q = o + d * t;
+                if (q.y <= Ground(q) + 1e-3f)
+                {
+                    // Refine between the last point above ground and this one.
+                    float lo = prev, hi = t;
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float m = (lo + hi) * 0.5f;
+                        var mq = o + d * m;
+                        if (mq.y <= Ground(mq)) hi = m; else lo = m;
+                    }
+                    p = o + d * hi;
+                    p.y = Ground(p);
+                    return true;
+                }
+                if (t >= t1) break;
+                prev = t;
+            }
+            p = o + d * t1; p.y = 0;
+            return true;
+        }
+
         public static float FlatDist(Vector3 a, Vector3 b) { float dx = a.x - b.x, dz = a.z - b.z; return Mathf.Sqrt(dx * dx + dz * dz); }
         public static float FlatSqr(Vector3 a, Vector3 b) { float dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; }
         public static Vector3 Flat(Vector3 v) { v.y = 0; return v; }
@@ -552,7 +610,9 @@ namespace TDFH
             {
                 float s = k == 0 ? size : size * Random.Range(0.18f, 0.32f);
                 var off = k == 0 ? Vector3.zero : Random.insideUnitSphere * size * 0.8f;
-                I.PlaceDecal(new Vector3(pos.x + off.x, 0, pos.z + off.z), s, c);
+                var dp = new Vector3(pos.x + off.x, 0, pos.z + off.z);
+                if (Mathf.Abs(Geo.Ground(dp) - Geo.Ground(pos)) > 0.5f) continue; // droplet would land off a cliff edge
+                I.PlaceDecal(dp, s, c);
             }
         }
 
@@ -568,7 +628,7 @@ namespace TDFH
             }
             d.r.sharedMaterial = Mats.Get(c, false);
             d.t.gameObject.SetActive(true);
-            p.y = 0.035f + (idx % 16) * 0.0012f; // stagger heights so overlapping splats don't z-fight
+            p.y = Geo.Ground(p) + 0.035f + (idx % 16) * 0.0012f; // stagger heights so overlapping splats don't z-fight
             d.t.position = p;
             d.t.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             d.size = size;
@@ -600,10 +660,16 @@ namespace TDFH
                     var p = it.t.position;
                     it.vel.y -= 30f * dt;
                     p += it.vel * dt;
-                    float half = it.s0.y * 0.5f;
-                    if (p.y < half)
+                    float floor = Geo.Ground(p) + it.s0.y * 0.5f;
+                    if (p.y < floor - 1.2f)
                     {
-                        p.y = half;
+                        // Flew into a cliff face: bounce off it instead of popping up on top.
+                        p.x -= it.vel.x * dt; p.z -= it.vel.z * dt;
+                        it.vel.x *= -0.4f; it.vel.z *= -0.4f;
+                    }
+                    else if (p.y < floor)
+                    {
+                        p.y = floor;
                         if (it.vel.y < 0) it.vel.y *= -0.35f;
                         it.vel.x *= 0.55f; it.vel.z *= 0.55f; it.spin *= 0.5f;
                     }

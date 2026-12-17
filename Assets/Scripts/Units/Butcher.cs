@@ -115,7 +115,7 @@ namespace TDFH
 
                 case S.HookOut:
                     hookTip += hookDir * 45f * dt;
-                    hookTip.y = Mathf.Lerp(hookTip.y, 1.2f, dt * 6f);
+                    hookTip.y = Mathf.Lerp(hookTip.y, Geo.Ground(hookTip) + 1.2f, dt * 6f);
                     Fx.Tracer(HookOrigin, hookTip, Chain, 0.12f, 0.03f);
                     Fx.Burst(hookTip, 0.35f, new Color(.7f, .7f, .75f), 0.05f);
                     var pl = Players;
@@ -132,10 +132,11 @@ namespace TDFH
                     if (hooked == null || !hooked.Alive) { hooked = null; state = S.Walk; hookCd = 9f; break; }
                     var dest = Pos + transform.forward * (radius + 1.2f);
                     var p = Vector3.MoveTowards(Geo.Flat(hooked.Pos), Geo.Flat(dest), 30f * dt);
-                    if (hooked is Hero h) { h.SetPosition(p); h.Stun(0.3f); }
+                    bool stuck = false; // the hero can't be dragged off the hilltop: the reel ends at its edge
+                    if (hooked is Hero h) { h.SetPosition(p); h.Stun(0.3f); stuck = Geo.FlatDist(h.Pos, p) > 0.3f; }
                     else hooked.transform.position = p;
                     Fx.Tracer(HookOrigin, hooked.Chest, Chain, 0.12f, 0.03f);
-                    if (Geo.FlatDist(p, dest) < 0.5f)
+                    if (Geo.FlatDist(p, dest) < 0.5f || stuck)
                     {
                         hooked.TakeDamage(140f * GameManager.I.EnemyDmgMult, this);
                         if (hooked is Hero hh && hh.Alive) { hh.Stun(0.9f); GameManager.I.Announce("HOOKED!", 1.2f); Debug.Log("[BUTCHER] hooked the hero"); }
@@ -156,7 +157,7 @@ namespace TDFH
 
         bool AnyPlayerNear(float r)
         {
-            foreach (var u in Players) if (u.Alive && (u is Hero || u is Squad || (u is Building b && b.Targetable)) && Geo.FlatDist(u.Pos, Pos) < r + u.radius) return true;
+            foreach (var u in Players) if (u.Alive && (u is Hero || (u is Building b && b.Targetable)) && Mathf.Abs(u.Pos.y - Pos.y) < 2.5f && Geo.FlatDist(u.Pos, Pos) < r + u.radius) return true;
             return false;
         }
 
@@ -169,7 +170,7 @@ namespace TDFH
             {
                 if (i >= pl.Count) continue;
                 var u = pl[i];
-                if (!u.Alive || Geo.FlatDist(u.Pos, Pos) > r + u.radius) continue;
+                if (!u.Alive || Mathf.Abs(u.Pos.y - Pos.y) > 2.5f || Geo.FlatDist(u.Pos, Pos) > r + u.radius) continue;
                 var b = u as Building;
                 if (b != null && !b.Targetable) continue;
                 if (u is Hero h)
@@ -193,7 +194,9 @@ namespace TDFH
             if (def == null) return;
             for (int i = 0; i < n; i++)
             {
-                var o = Quaternion.Euler(0, i * 360f / n, 0) * Vector3.forward * (radius + 3f);
+                // Behind the boss, two abreast along the road.
+                var tan = Hill.Tangent(Mathf.Clamp(Hill.PhiAt(Pos), 0f, Hill.Phi));
+                var o = -tan * (radius + 1.5f + (i / 2) * 1.3f) + Vector3.Cross(Vector3.up, tan) * ((i % 2) - 0.5f) * 2.2f;
                 var e = Spawn(def, lane, Pos + o, transform.parent);
                 e.FollowLaneOf(this);
                 Fx.Burst(e.Pos + Vector3.up * 0.5f, 1f, Blood, 0.3f);

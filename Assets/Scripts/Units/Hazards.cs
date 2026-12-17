@@ -15,7 +15,7 @@ namespace TDFH
 
         public void Add(Vector3 p, float radius, float dps, float duration, Unit source)
         {
-            p.y = 0;
+            p.y = Geo.Ground(p);
             var vis = Prim.Make(PrimitiveType.Cylinder, root, p + Vector3.up * 0.06f, new Vector3(radius * 2, 0.02f, radius * 2), new Color(1f, .38f, .05f), true, false).transform;
             zones.Add(new Zone { p = p, r = radius, dps = dps, t = duration, src = source, vis = vis });
             Sfx.Play(Sfx.I.boom, 0.5f);

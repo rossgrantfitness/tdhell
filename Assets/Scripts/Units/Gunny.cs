@@ -16,6 +16,15 @@ namespace TDFH
         public override string Tagline => "Retired gunnery sergeant. Turrets near him fire 15% faster. Easiest for learning to build.";
         public override float[] CdMax => cdMax;
         public override string AbilityName(int i) => abilityNames[i];
+        static readonly string[] blurbs =
+        {
+            "Cycle Shotgun (wide cone), Rifle (long reach) and LMG (bullet hose).",
+            "Drop a temporary auto-turret next to you on the hilltop.",
+            "Lob a frag grenade down the hill: big blast, knocks demons back.",
+            "Call in an artillery barrage on a stretch of road.",
+        };
+        public override string AbilityBlurb(int i) => blurbs[i];
+        public override float CastRange(int i) => i == 2 ? 16f : i == 3 ? 24f : 12f;
         public override float WeaponRange => (weapon == 0 ? 6.5f : weapon == 1 ? 11f : 9f) + RangeBonus;
         protected override float WeaponInterval => (weapon == 0 ? 0.85f : weapon == 1 ? 0.5f : 0.11f) / AttackSpeed;
         protected override float MoveMult => weapon == 2 ? 0.8f : 1f;
@@ -79,7 +88,7 @@ namespace TDFH
                     return true;
                 case 1: // Field Turret
                 {
-                    var p = Pos + Vector3.ClampMagnitude(to, 4f);
+                    var p = ClampMap(Pos + Vector3.ClampMagnitude(to, 4f));
                     var b = Building.Create(GameManager.I.Cfg.Building("fieldturret"), p, null, GameManager.I.transform);
                     b.temporary = true; b.lifetime = 10f + 3f * rank[1];
                     b.damageMult = (0.75f + 0.35f * rank[1]) * AP;
@@ -90,19 +99,20 @@ namespace TDFH
                 }
                 case 2: // Frag Out
                 {
-                    var p = Pos + Vector3.ClampMagnitude(to, 10f);
+                    var p = Reach(target, 16f);
                     float dmg = (40f + 55f * rank[2]) * AP + 0.6f * AD;
                     GameManager.I.Proj.Fire(Muzzle, null, p, 18f, 2.5f, dmg, 4f, Team.Player, this, new Color(.4f, .5f, .3f), 0.3f, 0, 3.5f, 0.4f);
                     return true;
                 }
                 default: // Danger Close
                 {
-                    var p = Pos + Vector3.ClampMagnitude(to, 16f);
+                    var p = Reach(target, 24f);
                     int shells = 8 + 5 * (rank[3] - 1);
                     for (int i = 0; i < shells; i++)
                     {
                         var r = Random.insideUnitCircle * 7f;
-                        strikes.Add((0.6f + i * 0.22f, p + new Vector3(r.x, 0, r.y)));
+                        var sp = p + new Vector3(r.x, 0, r.y); sp.y = Geo.Ground(sp);
+                        strikes.Add((0.6f + i * 0.22f, sp));
                     }
                     Fx.Ring(p, 7f, new Color(1f, .2f, .1f), 1.5f);
                     GameManager.I.Announce("DANGER CLOSE!", 1.5f);

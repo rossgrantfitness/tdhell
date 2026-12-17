@@ -35,7 +35,7 @@ namespace TDFH
         {
             var gm = GameManager.I;
             if (gm == null || gm.paused) return;
-            Time.timeScale = gm.InMatch && Time.unscaledTime < stopUntil ? BaseScale * 0.04f : BaseScale;
+            Time.timeScale = gm.Choosing && gm.InMatch ? 0f : gm.InMatch && Time.unscaledTime < stopUntil ? BaseScale * 0.04f : BaseScale;
         }
     }
 

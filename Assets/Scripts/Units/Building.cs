@@ -6,10 +6,8 @@ namespace TDFH
     public class Pad
     {
         public Vector3 pos;
-        public bool lanePad, fixedPad;
-        public int towerIndex = -1;   // checkpoint tower: 0 outer, 1 inner, 2 base
-        public float laneS;           // distance along its lane from the gate
-        public int lane;
+        public bool lanePad;          // on the road (walls and traps) rather than a ledge beside it (turrets)
+        public float phi;             // how far up the spiral (0 at the foot of the road)
         public Building building;
         public Renderer visual;
         public bool Empty => building == null || !building.Alive;
@@ -33,13 +31,14 @@ namespace TDFH
         public bool Blocks => def.kind == BuildKind.Wall;
         public bool Targetable => def.kind != BuildKind.Trap;
         public bool Shoots => def.kind == BuildKind.Turret || def.kind == BuildKind.LaneTower || def.kind == BuildKind.Core;
-        public float Damage => def.damage * Mathf.Pow(def.upgradeMult, tier) * damageMult * GameManager.I.TurretDmgMult;
+        float CardMult => isCore ? 1f + GameManager.I.houseGunBonus : 1f;
+        public float Damage => def.damage * Mathf.Pow(def.upgradeMult, tier) * damageMult * GameManager.I.TurretDmgMult * CardMult;
         public float Range => def.range * (1f + 0.1f * tier);
         public int UpgradeCost => Mathf.RoundToInt(Mathf.Max(def.cost, 80) * 0.8f * (tier + 1));
-        public int MaxTier => def.kind == BuildKind.LaneTower ? 3 : 2;
+        public int MaxTier => 2;
         public bool CanUpgrade => def.kind != BuildKind.Core && !temporary && tier < MaxTier;
-        public int RepairCost => Mathf.CeilToInt((maxHp - hp) * GameManager.I.Cfg.laneTowerRepairPerHp);
-        public bool CanRepair => def.kind == BuildKind.LaneTower && hp < maxHp - 1f;
+        public int RepairCost => Mathf.CeilToInt((maxHp - hp) * GameManager.I.Cfg.repairPerHp);
+        public bool CanRepair => !isCore && !temporary && hp < maxHp - 1f;
 
         public static Building Create(TurretDef def, Vector3 pos, Pad pad, Transform parent)
         {
@@ -61,7 +60,8 @@ namespace TDFH
             if (pad != null)
             {
                 pad.building = b;
-                if (pad.lanePad) go.transform.rotation = Quaternion.LookRotation(GameManager.I.LaneDirAt(pad.lane, pos));
+                // Walls and traps lie across the road; turrets start out facing down the hill.
+                go.transform.rotation = Quaternion.LookRotation(pad.lanePad ? GameManager.I.RoadDirAt(pos) : -GameManager.I.RoadDirAt(pos));
             }
             b.BuildVisual();
             if (b.Blocks) GameManager.I.Walls.Add(b);
@@ -79,12 +79,36 @@ namespace TDFH
             switch (def.kind)
             {
                 case BuildKind.Core:
-                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 0.5f, 0), new Vector3(7, 1, 7), new Color(.25f, .25f, .28f));
-                    Prim.Make(PrimitiveType.Cylinder, transform, new Vector3(0, 3, 0), new Vector3(3, 2.5f, 3), c0);
-                    Prim.Make(PrimitiveType.Sphere, transform, new Vector3(0, 6.2f, 0), Vector3.one * 1.8f, new Color(1f, .95f, .75f), true);
-                    head = Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 5.2f, 0), new Vector3(1, 0.6f, 2.2f), new Color(.3f, .3f, .35f)).transform;
-                    radius = 3.5f; barHeight = 8f;
+                {
+                    // The last house on the hill: white walls, a red roof, warm windows, and a gun on the roof.
+                    var wall = new Color(.93f, .9f, .82f);
+                    var roof = new Color(.82f, .22f, .16f);
+                    var trim = new Color(.4f, .27f, .2f);
+                    var window = new Color(1f, .82f, .4f);
+                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 0.25f, 0), new Vector3(6.4f, 0.5f, 5.4f), new Color(.5f, .48f, .45f));
+                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 2.0f, 0), new Vector3(5.6f, 3f, 4.6f), wall);
+                    var r1 = Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 4.15f, -1.2f), new Vector3(6.2f, 0.35f, 3.2f), roof);
+                    r1.transform.localRotation = Quaternion.Euler(-35f, 0, 0);
+                    var r2 = Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 4.15f, 1.2f), new Vector3(6.2f, 0.35f, 3.2f), roof);
+                    r2.transform.localRotation = Quaternion.Euler(35f, 0, 0);
+                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 4.0f, 0), new Vector3(5.5f, 1.6f, 1.2f), wall); // gable fill
+                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(1.8f, 5.2f, 0.9f), new Vector3(0.7f, 1.6f, 0.7f), new Color(.55f, .3f, .25f)); // chimney
+                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, 1.3f, -2.33f), new Vector3(1.1f, 2f, 0.08f), trim); // door
+                    foreach (float x in new[] { -1.8f, 1.8f })
+                    {
+                        Prim.Make(PrimitiveType.Cube, transform, new Vector3(x, 2.3f, -2.33f), new Vector3(1f, 0.9f, 0.06f), window, true, false);
+                        Prim.Make(PrimitiveType.Cube, transform, new Vector3(x, 2.3f, 2.33f), new Vector3(1f, 0.9f, 0.06f), window, true, false);
+                    }
+                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(-2.83f, 2.3f, 0), new Vector3(0.06f, 0.9f, 1f), window, true, false);
+                    Prim.Make(PrimitiveType.Cube, transform, new Vector3(2.83f, 2.3f, 0), new Vector3(0.06f, 0.9f, 1f), window, true, false);
+                    // Rooftop gun nest
+                    Prim.Make(PrimitiveType.Cylinder, transform, new Vector3(-1.4f, 5.0f, 0), new Vector3(1.3f, 0.3f, 1.3f), trim);
+                    head = new GameObject("Head").transform; head.SetParent(transform, false); head.localPosition = new Vector3(-1.4f, 5.55f, 0);
+                    Prim.Make(PrimitiveType.Cube, head, Vector3.zero, new Vector3(0.7f, 0.45f, 0.8f), new Color(.3f, .32f, .35f));
+                    Prim.Make(PrimitiveType.Cube, head, new Vector3(0, 0, 0.75f), new Vector3(0.16f, 0.16f, 1.1f), new Color(.15f, .15f, .15f));
+                    radius = 3.4f; barHeight = 7f;
                     break;
+                }
                 case BuildKind.LaneTower:
                     Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, s.y * 0.5f, 0), s, c0);
                     Prim.Make(PrimitiveType.Cube, transform, new Vector3(0, s.y + 0.2f, 0), new Vector3(s.x * 1.3f, 0.4f, s.z * 1.3f), dark);
@@ -200,6 +224,7 @@ namespace TDFH
             var hero = Hero.I;
             if (hero != null && hero.Alive) rate += hero.TurretRateBonus(this);
             if (GameManager.I.RadioBuff(Pos)) rate += 0.2f;
+            if (!isCore) rate += GameManager.I.turretRateBonus;
             cd -= dt * rate;
 
             retarget -= dt;
@@ -292,12 +317,7 @@ namespace TDFH
         protected override void Die(Unit killer)
         {
             if (isCore) { GameManager.I.OnCoreDestroyed(); return; }
-            if (pad != null && pad.towerIndex >= 0)
-            {
-                string[] which = { "OUTER", "INNER", "BASE" };
-                GameManager.I.Announce($"{GameManager.I.LaneName(pad.lane)} {which[pad.towerIndex]} TOWER DESTROYED", 3f);
-                Juice.Kick(0.6f, 0.08f);
-            }
+            if (Shoots && !temporary) GameManager.I.Announce($"{def.name.ToUpper()} DESTROYED", 1.5f);
             Fx.Burst(Pos + Vector3.up, 2.5f, new Color(1f, .45f, .1f), 0.5f);
             Juice.Kick(0.3f);
             Fx.Gibs(Pos + Vector3.up, def.color, 8, 9f, 0.4f);

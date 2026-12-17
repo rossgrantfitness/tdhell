@@ -58,8 +58,8 @@ namespace TDFH
         public Upgrade[] Upgrades() => new[]
         {
             new Upgrade { name = "Scrapyard",     desc = "+75 starting Scrap",          level = upScrap,  max = 5, cost = 60 * (upScrap + 1) },
-            new Upgrade { name = "Wall Works",    desc = "+15% Core HP",                level = upCore,   max = 5, cost = 60 * (upCore + 1) },
-            new Upgrade { name = "Barracks",      desc = "+1 rifleman per squad, +10% squad HP", level = upSquad, max = 3, cost = 100 * (upSquad + 1) },
+            new Upgrade { name = "Wall Works",    desc = "+15% house HP",               level = upCore,   max = 5, cost = 60 * (upCore + 1) },
+            new Upgrade { name = "Chapel",        desc = "+1 card reroll per run",      level = upSquad,  max = 3, cost = 100 * (upSquad + 1) },
             new Upgrade { name = "Armory",        desc = "+8% turret damage",           level = upTurret, max = 5, cost = 3 * (upTurret + 1), embersCurrency = true },
             new Upgrade { name = "Training Yard", desc = "+6% hero damage", level = upHero,   max = 5, cost = 3 * (upHero + 1), embersCurrency = true },
         };
